@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AuthScreen(onAuthed: () -> Unit, onBack: () -> Unit) {
+fun AuthScreen(onAuthed: () -> Unit, onBack: () -> Unit, onOpenTikTokWebLogin: () -> Unit = {}) {
     var isRegister by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
@@ -124,6 +124,9 @@ fun AuthScreen(onAuthed: () -> Unit, onBack: () -> Unit) {
                 }.onFailure { msg = "Не удалось открыть TikTok: ${it.message}" }
             }, modifier = Modifier.fillMaxWidth()) {
                 Text("Войти через TikTok")
+            }
+            OutlinedButton(onClick = onOpenTikTokWebLogin, modifier = Modifier.fillMaxWidth()) {
+                Text("Войти через TikTok (аккаунт/веб)")
             }
             Spacer(Modifier.height(8.dp))
         }

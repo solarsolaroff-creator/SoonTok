@@ -35,6 +35,7 @@ import com.example.soontok.ui.screens.settingsDetailItems
 import com.example.soontok.ui.screens.RegionScreen
 import com.example.soontok.ui.screens.AuthScreen
 import com.example.soontok.ui.screens.CreateScreen
+import com.example.soontok.ui.screens.TikTokWebLoginScreen
 import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.ModSettings
 import androidx.compose.runtime.LaunchedEffect
@@ -149,7 +150,8 @@ fun SoonTokApp() {
                 val (title, items) = settingsDetailItems(key)
                 SettingsDetailScreen(title = title, items = items, onBack = { navController.popBackStack() })
             }
-            composable("auth") { AuthScreen(onAuthed = { navController.popBackStack() }, onBack = { navController.popBackStack() }) }
+            composable("auth") { AuthScreen(onAuthed = { navController.popBackStack() }, onBack = { navController.popBackStack() }, onOpenTikTokWebLogin = { navController.navigate("tiktok_web_login") }) }
+            composable("tiktok_web_login") { TikTokWebLoginScreen(onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) }
         }
     }
 }
