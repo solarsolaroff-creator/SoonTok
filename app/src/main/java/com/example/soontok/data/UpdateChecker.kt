@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
     private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
-    private const val RELEASES_URL = "https://api.github.com/repos/solarsolaroff-creator/RepTok/releases/latest"
+    private const val RELEASES_URL = "https://api.github.com/repos/solarsolaroff-creator/SoonTok/releases/latest"
 
     data class UpdateInfo(val versionName: String, val apkUrl: String, val notes: String)
 
