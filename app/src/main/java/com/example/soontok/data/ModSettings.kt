@@ -10,6 +10,7 @@ object ModSettings {
     private const val KEY_TIKTOK_SESSION = "tiktok_session_id"
     private const val KEY_TIKTOK_USERNAME = "tiktok_username"
     private const val KEY_VISUAL_VERIFIED = "visual_verified_users"
+    private const val KEY_UI_STYLE = "ui_style"
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -17,6 +18,7 @@ object ModSettings {
         tiktokUsername = prefs.getString(KEY_TIKTOK_USERNAME, "") ?: ""
         useTikTokSession = tiktokSessionId.isNotBlank()
         visualVerifiedUsers = prefs.getStringSet(KEY_VISUAL_VERIFIED, emptySet())?.toSet() ?: emptySet()
+        uiStyle = prefs.getString(KEY_UI_STYLE, "m3_dynamic") ?: "m3_dynamic"
     }
 
     fun saveTikTokSession(context: Context, value: String, username: String = "") {
@@ -31,6 +33,12 @@ object ModSettings {
     }
 
     var visualVerifiedUsers by mutableStateOf<Set<String>>(emptySet())
+    var uiStyle by mutableStateOf("m3_dynamic")
+
+    fun saveUiStyle(context: Context, value: String) {
+        uiStyle = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_UI_STYLE, value).apply()
+    }
 
     fun isVisuallyVerified(id: String?, username: String?): Boolean {
         val keys = listOfNotNull(id?.trim()?.lowercase()?.takeIf { it.isNotBlank() }, username?.trim()?.lowercase()?.takeIf { it.isNotBlank() })

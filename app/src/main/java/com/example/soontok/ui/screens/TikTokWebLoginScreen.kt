@@ -1,23 +1,31 @@
 package com.example.soontok.ui.screens
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,12 +45,15 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var handled by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("Вход в TikTok") }
+    var progress by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
 
     fun tryCaptureSession() {
         if (handled) return
-        val cookies = CookieManager.getInstance().getCookie("https://www.tiktok.com").orEmpty()
+        val cm = CookieManager.getInstance()
+        val cookies = (cm.getCookie("https://www.tiktok.com").orEmpty() + ";" + cm.getCookie("https://tiktok.com").orEmpty())
         val sessionId = cookies.split(';').map { it.trim() }
-            .firstOrNull { it.startsWith("sessionid=") }
+            .firstOrNull { it.startsWith("sessionid=") && it.substringAfter("sessionid=").isNotBlank() }
             ?.substringAfter("sessionid=")
             ?.trim()
             .orEmpty()
@@ -58,32 +69,53 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(title) }, navigationIcon = {
+        TopAppBar(title = { Text(title, maxLines = 1) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
         })
     }) { padding ->
-        AndroidView(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onReceivedTitle(view: WebView?, t: String?) { if (!t.isNullOrBlank()) title = t }
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            super.onPageFinished(view, url)
-                            tryCaptureSession()
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (loading) {
+                LinearProgressIndicator(progress = (progress / 100f).coerceIn(0f,1f), modifier = Modifier.fillMaxWidth())
+            }
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.loadsImagesAutomatically = true
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.setSupportMultipleWindows(false)
+                        settings.userAgentString = settings.userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onReceivedTitle(view: WebView?, t: String?) { if (!t.isNullOrBlank()) title = t }
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress; loading = newProgress < 100 }
                         }
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                loading = false
+                                CookieManager.getInstance().flush()
+                                tryCaptureSession()
+                            }
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                        }
+                        loadUrl("https://www.tiktok.com/login/")
                     }
-                    loadUrl("https://www.tiktok.com/login/")
-                }
-            },
-            update = { }
-        )
+                },
+                update = { }
+            )
+        }
     }
 }

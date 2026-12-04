@@ -36,6 +36,7 @@ import com.example.soontok.ui.screens.RegionScreen
 import com.example.soontok.ui.screens.AuthScreen
 import com.example.soontok.ui.screens.CreateScreen
 import com.example.soontok.ui.screens.TikTokWebLoginScreen
+import com.example.soontok.ui.screens.StyleScreen
 import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.ModSettings
 import androidx.compose.runtime.LaunchedEffect
@@ -143,8 +144,9 @@ fun SoonTokApp() {
             composable(AppDestination.Create.route) { CreateScreen() }
             composable(AppDestination.Inbox.route) { InboxScreen() }
             composable(AppDestination.Profile.route) { ProfileScreen(onOpenSettings = { navController.navigate("settings") }, onOpenAuth = { navController.navigate("auth") }) }
-            composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onOpenAuth = { navController.navigate("auth") }, onOpenDetail = { key -> navController.navigate("settings/$key") }, onOpenRegion = { navController.navigate("region") }) }
+            composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onOpenAuth = { navController.navigate("auth") }, onOpenDetail = { key -> navController.navigate("settings/$key") }, onOpenRegion = { navController.navigate("region") }, onOpenStyle = { navController.navigate("style") }) }
             composable("region") { RegionScreen(onBack = { navController.popBackStack() }) }
+            composable("style") { StyleScreen(onBack = { navController.popBackStack() }) }
             composable("settings/{key}") { backStackEntry ->
                 val key = backStackEntry.arguments?.getString("key") ?: ""
                 val (title, items) = settingsDetailItems(key)
