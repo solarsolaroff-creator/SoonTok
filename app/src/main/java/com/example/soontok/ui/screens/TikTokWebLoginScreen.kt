@@ -94,7 +94,7 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         settings.javaScriptCanOpenWindowsAutomatically = true
                         settings.setSupportMultipleWindows(false)
-                        settings.userAgentString = settings.userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
+                        settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webChromeClient = object : WebChromeClient() {
@@ -108,8 +108,14 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                                 loading = false
                                 CookieManager.getInstance().flush()
                                 tryCaptureSession()
+                                // иногда сессия появляется чуть позже
+                                view?.postDelayed({ tryCaptureSession() }, 1500)
                             }
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                val u = request?.url?.toString().orEmpty()
+                                if (u.startsWith("intent:") || u.startsWith("market:")) return true
+                                return false
+                            }
                         }
                         loadUrl("https://www.tiktok.com/login/")
                     }
