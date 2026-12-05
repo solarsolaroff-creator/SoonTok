@@ -112,9 +112,44 @@ fun CreateScreen() {
 }
 
 private suspend fun publishVideo(context: android.content.Context, uri: Uri, title: String, description: String): String = withContext(Dispatchers.IO) {
-    // Backend removed; keep local validation so UI is clear.
     runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Не удалось прочитать видео")
-        "Видео сохранено локально. Публикация на сервер отключена (бэкенд убран)."
+        val base = BuildConfig.SOONTOK_BACKEND_URL.trim().removeSuffix("/")
+        val key = BuildConfig.SOONTOK_API_KEY.trim()
+        if (base.isBlank()) error("Нужен бэкенд для публикации: укажите SOONTOK_BACKEND_URL")
+        val client = OkHttpClient.Builder().callTimeout(60, TimeUnit.SECONDS).build()
+
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Не удалось прочитать видео")
+        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val uploadBody = JSONObject().put("video_base64", b64).put("filename", "upload.mp4").toString().toRequestBody("application/json".toMediaType())
+        val uploadReq = Request.Builder().url("$base/v1/upload").post(uploadBody).header("Content-Type", "application/json")
+            .apply { if (key.isNotBlank()) header("X-API-Key", key) }.build()
+        val videoUrl = client.newCall(uploadReq).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) error("Ошибка загрузки: ${resp.code}")
+            val json = JSONObject(raw)
+            json.optString("full_url").ifBlank { base + json.optString("url") }
+        }
+
+        val body = JSONObject()
+            .put("title", title)
+            .put("description", description)
+            .put("video_url", videoUrl)
+            .put("region", ModSettings.region)
+            .toString()
+            .toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("$base/v1/publish").post(body)
+            .header("Content-Type", "application/json")
+            .apply { if (key.isNotBlank()) header("X-API-Key", key) }
+            .apply {
+                val token = AuthRepository.accessToken
+                if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
+            }
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) return@withContext "Ошибка: ${resp.code} $raw"
+            val json = JSONObject(raw)
+            json.optString("message").ifBlank { "Опубликовано: ${json.optString("job_id")}" }
+        }
     }.getOrElse { "Ошибка: ${it.message}" }
 }
