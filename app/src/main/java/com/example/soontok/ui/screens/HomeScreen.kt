@@ -34,26 +34,43 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var feedPage by remember { mutableStateOf(0) }
+    val feedRegions = remember(ModSettings.region) {
+        listOf(ModSettings.region, "US", "KZ", "DE", "FR", "GB", "BR", "JP", "KR", "TR", "ES", "IT").distinct()
+    }
+
+    suspend fun loadBatch(page: Int): List<Video> {
+        val region = feedRegions[page % feedRegions.size]
+        val primary = runCatching { TikwmRepository.fetchFeed(region = region, count = 20) }.getOrDefault(emptyList())
+        if (primary.isNotEmpty()) return primary
+        // fallback: search popular queries to keep feed infinite
+        val q = listOf("funny", "music", "dance", "gaming", "sport", "news", "cats", "cars")[page % 8]
+        return runCatching { TikwmRepository.searchVideos(q, cursor = page * 10, count = 20) }.getOrDefault(emptyList())
+    }
 
     LaunchedEffect(ModSettings.region) {
         loading = true
         error = null
-        runCatching { TikwmRepository.fetchFeed(region = ModSettings.region, count = 10) }
-            .onSuccess { videos = it; if (it.isEmpty()) error = "Нет видео" }
+        feedPage = 0
+        runCatching { loadBatch(0) }
+            .onSuccess { videos = it.distinctBy { v -> v.id }; feedPage = 1; if (videos.isEmpty()) error = "Нет видео" }
             .onFailure { videos = emptyList(); error = it.message ?: "Ошибка загрузки" }
         loading = false
     }
 
     val pagerState = rememberPagerState(pageCount = { videos.size.coerceAtLeast(1) })
 
-    LaunchedEffect(pagerState.currentPage, videos.size) {
-        if (videos.isNotEmpty() && !loadingMore && pagerState.currentPage >= videos.size - 2) {
+    LaunchedEffect(pagerState.currentPage, videos.size, loadingMore) {
+        if (videos.isNotEmpty() && !loadingMore && pagerState.currentPage >= videos.size - 3) {
             loadingMore = true
-            runCatching { TikwmRepository.fetchFeed(region = ModSettings.region, count = 10) }
+            runCatching { loadBatch(feedPage) }
                 .onSuccess { more ->
                     val existing = videos.map { it.id }.toHashSet()
-                    videos = videos + more.filter { it.id !in existing }
+                    val added = more.filter { it.id !in existing }
+                    if (added.isNotEmpty()) videos = videos + added
+                    feedPage += 1
                 }
+                .onFailure { feedPage += 1 }
             loadingMore = false
         }
     }
