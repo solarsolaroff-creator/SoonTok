@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit
 object TikwmRepository {
     private val client = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     private val backendUrl get() = BuildConfig.SOONTOK_BACKEND_URL.trim().removeSuffix("/")
@@ -27,6 +29,7 @@ object TikwmRepository {
     private val tikwmKey get() = BuildConfig.TIKWM_API_KEY.trim()
     private val rapidApiKey get() = BuildConfig.RAPIDAPI_KEY.trim()
     private val rapidApiHost get() = BuildConfig.RAPIDAPI_HOST.trim()
+    private val tikwmBases = listOf("https://www.tikwm.com/api", "https://tikwm.com/api")
 
     suspend fun fetchFeed(region: String = "US", count: Int = 10): List<Video> = withContext(Dispatchers.IO) {
         val out = linkedMapOf<String, Video>()
@@ -83,23 +86,30 @@ object TikwmRepository {
     }
 
     private fun fetchFeedFromTikwm(region: String, count: Int): List<Video> {
-        val body = FormBody.Builder().add("region", region).add("count", count.toString())
-        if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
-        val json = postJson("https://www.tikwm.com/api/feed/list", body.build())
-        return parseFeed(json)
-    }
-
-    private fun fetchFeedFromTikwmTrending(count: Int): List<Video> {
-        // Fallback: try common regions to ensure feed is not empty
-        val regions = listOf("US", "KZ", "GB", "DE", "FR")
-        for (r in regions) {
+        for (base in tikwmBases) {
             val items = runCatching {
-                val body = FormBody.Builder().add("region", r).add("count", count.toString())
+                val body = FormBody.Builder().add("region", region).add("count", count.toString())
                 if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
-                val json = postJson("https://www.tikwm.com/api/feed/list", body.build())
+                val json = postJson("$base/feed/list", body.build())
                 parseFeed(json)
             }.getOrDefault(emptyList())
             if (items.isNotEmpty()) return items
+        }
+        return emptyList()
+    }
+
+    private fun fetchFeedFromTikwmTrending(count: Int): List<Video> {
+        val regions = listOf("US", "KZ", "GB", "DE", "FR", "BR", "TR", "AE")
+        for (base in tikwmBases) {
+            for (r in regions) {
+                val items = runCatching {
+                    val body = FormBody.Builder().add("region", r).add("count", count.toString())
+                    if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
+                    val json = postJson("$base/feed/list", body.build())
+                    parseFeed(json)
+                }.getOrDefault(emptyList())
+                if (items.isNotEmpty()) return items
+            }
         }
         return emptyList()
     }
@@ -111,10 +121,16 @@ object TikwmRepository {
     }
 
     private fun searchFromTikwm(query: String, cursor: Int, count: Int): List<Video> {
-        val body = FormBody.Builder().add("keywords", query).add("cursor", cursor.toString()).add("count", count.toString())
-        if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
-        val json = postJson("https://www.tikwm.com/api/search", body.build())
-        return parseSearch(json)
+        for (base in tikwmBases) {
+            val items = runCatching {
+                val body = FormBody.Builder().add("keywords", query).add("cursor", cursor.toString()).add("count", count.toString())
+                if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
+                val json = postJson("$base/search", body.build())
+                parseSearch(json)
+            }.getOrDefault(emptyList())
+            if (items.isNotEmpty()) return items
+        }
+        return emptyList()
     }
 
     private fun searchUsersFromBackend(query: String, cursor: Int, count: Int): List<User> {
@@ -124,10 +140,16 @@ object TikwmRepository {
     }
 
     private fun searchUsersFromTikwm(query: String, cursor: Int, count: Int): List<User> {
-        val body = FormBody.Builder().add("keywords", query).add("cursor", cursor.toString()).add("count", count.toString())
-        if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
-        val json = postJson("https://www.tikwm.com/api/user/search", body.build())
-        return parseUsers(json)
+        for (base in tikwmBases) {
+            val items = runCatching {
+                val body = FormBody.Builder().add("keywords", query).add("cursor", cursor.toString()).add("count", count.toString())
+                if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
+                val json = postJson("$base/user/search", body.build())
+                parseUsers(json)
+            }.getOrDefault(emptyList())
+            if (items.isNotEmpty()) return items
+        }
+        return emptyList()
     }
 
     private fun parseUsers(json: JSONObject): List<User> {

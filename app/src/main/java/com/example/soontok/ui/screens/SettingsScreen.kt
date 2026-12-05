@@ -70,8 +70,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
                 .padding(padding)
         ) {
             item { SectionTitle("Настройки мода") }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { onOpenStyle() }) { NavRow("Стиль интерфейса (M3/M2/Primer/Windows)", when (ModSettings.uiStyle) { "m2" -> "Material 2"; "m3_blue" -> "Material 3 Blue"; "m3_pink" -> "Material 3 Pink"; "primer" -> "Primer (GitHub)"; "windows" -> "Windows (Fluent)"; else -> "Material 3 Material You" }) } }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { ModSettings.logoMode = if (ModSettings.logoMode == "default") "custom" else "default" }) { NavRow("Лого", if (ModSettings.logoMode == "custom") "Свой URL" else "SoonTok (по умолчанию)") } }
+            item { NavRow("Стиль интерфейса (M3/M2/Primer/Windows)", when (ModSettings.uiStyle) { "m2" -> "Material 2"; "m3_blue" -> "Material 3 Blue"; "m3_pink" -> "Material 3 Pink"; "primer" -> "Primer (GitHub)"; "windows" -> "Windows (Fluent)"; else -> "Material 3 Material You" }) { onOpenStyle() } }
+            item { NavRow("Лого", if (ModSettings.logoMode == "custom") "Свой URL" else "SoonTok (по умолчанию)") { ModSettings.logoMode = if (ModSettings.logoMode == "default") "custom" else "default" } }
             if (ModSettings.logoMode == "custom") {
                 item { OutlinedTextField(ModSettings.customLogoUrl, { ModSettings.customLogoUrl = it }, label = { Text("URL логотипа") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true) }
             }
@@ -88,10 +88,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
             item { SwitchRow("Режим разработчика", "Показать отладочную информацию", ModSettings.developerMode) { ModSettings.developerMode = it } }
 
             item { SectionTitle("Аккаунт") }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { onOpenAuth() }) { NavRow(if (AuthRepository.isLoggedIn()) "Аккаунт: ${AuthRepository.userEmail ?: "вход выполнен"}" else "Войти / Регистрация", "Email, username, телефон") } }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { if (AuthRepository.isLoggedIn()) showPasswordDialog = true else onOpenAuth() }) { NavRow("Смена пароля", "Изменить пароль аккаунта") } }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { sessionInput = ModSettings.tiktokSessionId; showSessionDialog = true }) { NavRow("TikTok sessionid (неофициально)", when { ModSettings.tiktokSessionId.isBlank() -> "Вставить cookie sessionid"; ModSettings.tiktokUsername.isNotBlank() -> "Подключён: @${ModSettings.tiktokUsername}"; else -> "sessionid сохранён" }) } }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { onOpenRegion() }) { NavRow("Регион контента", "Текущий: ${ModSettings.region}") } }
+            item { NavRow(if (AuthRepository.isLoggedIn()) "Аккаунт: ${AuthRepository.userEmail ?: \"вход выполнен\"}" else "Войти / Регистрация", "Email, username, телефон") { onOpenAuth() } }
+            item { NavRow("Смена пароля", "Изменить пароль аккаунта") { if (AuthRepository.isLoggedIn()) showPasswordDialog = true else onOpenAuth() } }
+            item { NavRow("TikTok sessionid (неофициально)", when { ModSettings.tiktokSessionId.isBlank() -> "Вставить cookie sessionid"; ModSettings.tiktokUsername.isNotBlank() -> "Подключён: @${ModSettings.tiktokUsername}"; else -> "sessionid сохранён" }) { sessionInput = ModSettings.tiktokSessionId; showSessionDialog = true } }
+            item { NavRow("Регион контента", "Текущий: ${ModSettings.region}") { onOpenRegion() } }
             item { NavRow("Конфиденциальность", "Приватность аккаунта и контента") { onOpenDetail("privacy") } }
             item { NavRow("Безопасность и вход", "Устройства и активность") { onOpenDetail("security") } }
 
