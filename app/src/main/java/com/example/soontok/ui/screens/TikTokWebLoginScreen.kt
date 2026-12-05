@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.soontok.data.ModSettings
+import com.example.soontok.data.ProxyAutoSelector
 import com.example.soontok.data.TikTokSessionRepository
 import kotlinx.coroutines.launch
 
@@ -127,22 +128,25 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                                 return false
                             }
                         }
-                        val proxy = ModSettings.webProxy.trim()
-                        if (proxy.isNotBlank()) {
-                            runCatching {
-                                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) {
-                                    val config = androidx.webkit.ProxyConfig.Builder().addProxyRule(proxy).build()
-                                    androidx.webkit.ProxyController.getInstance().setProxyOverride(config, { }, { })
+                        loadUrl("about:blank")
+                        scope.launch {
+                            val proxy = ProxyAutoSelector.pickWorkingProxy()
+                            if (proxy != null) {
+                                runCatching {
+                                    if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) {
+                                        val config = androidx.webkit.ProxyConfig.Builder().addProxyRule(proxy).build()
+                                        androidx.webkit.ProxyController.getInstance().setProxyOverride(config, { }, { })
+                                    }
+                                }
+                            } else {
+                                runCatching {
+                                    if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) {
+                                        androidx.webkit.ProxyController.getInstance().clearProxyOverride({ }, { })
+                                    }
                                 }
                             }
-                        } else {
-                            runCatching {
-                                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) {
-                                    androidx.webkit.ProxyController.getInstance().clearProxyOverride({ }, { })
-                                }
-                            }
+                            post { loadUrl("https://www.tiktok.com/login/") }
                         }
-                        loadUrl("https://www.tiktok.com/login/")
                     }
                 },
                 update = { }
