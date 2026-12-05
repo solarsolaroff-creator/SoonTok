@@ -133,6 +133,25 @@ object AuthRepository {
         }
     }
 
+    suspend fun updatePassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (newPassword.length < 6) error("Пароль слишком короткий (мин. 6 символов)")
+            if (backendConfigured()) {
+                val body = JSONObject().put("password", newPassword).toString().toRequestBody(jsonType)
+                val b = Request.Builder().url("$backendBase/v1/auth/password").put(body).header("Content-Type", "application/json")
+                if (backendKey.isNotBlank()) b.header("X-API-Key", backendKey)
+                val token = accessToken
+                if (!token.isNullOrBlank()) b.header("Authorization", "Bearer $token")
+                client.newCall(b.build()).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error(parseError(raw))
+                }
+                return@runCatching
+            }
+            error("Смена пароля доступна только при настроенном бэкенде")
+        }
+    }
+
 
     private fun parseError(raw: String): String = runCatching {
         val j = JSONObject(raw)

@@ -86,7 +86,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
             item { SwitchRow("Режим разработчика", "Показать отладочную информацию", ModSettings.developerMode) { ModSettings.developerMode = it } }
 
             item { SectionTitle("Аккаунт") }
-            item { NavRow(if (AuthRepository.isLoggedIn()) "Аккаунт: ${AuthRepository.userEmail ?: \"вход выполнен\"}" else "Войти / Регистрация", "Email, username, телефон") { onOpenAuth() } }
+            item {
+                val accountTitle = if (AuthRepository.isLoggedIn()) "Аккаунт: ${AuthRepository.userEmail ?: "вход выполнен"}" else "Войти / Регистрация"
+                NavRow(accountTitle, "Email, username, телефон") { onOpenAuth() }
+            }
             item { NavRow("Смена пароля", "Изменить пароль аккаунта") { if (AuthRepository.isLoggedIn()) showPasswordDialog = true else onOpenAuth() } }
             item { NavRow("TikTok sessionid (неофициально)", when { ModSettings.tiktokSessionId.isBlank() -> "Вставить cookie sessionid"; ModSettings.tiktokUsername.isNotBlank() -> "Подключён: @${ModSettings.tiktokUsername}"; else -> "sessionid сохранён" }) { sessionInput = ModSettings.tiktokSessionId; showSessionDialog = true } }
             item { NavRow("Регион контента", "Текущий: ${ModSettings.region}") { onOpenRegion() } }
