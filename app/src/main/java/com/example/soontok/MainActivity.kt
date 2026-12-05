@@ -153,7 +153,7 @@ fun SoonTokApp() {
                 SettingsDetailScreen(title = title, items = items, onBack = { navController.popBackStack() })
             }
             composable("auth") { AuthScreen(onAuthed = { navController.popBackStack() }, onBack = { navController.popBackStack() }, onOpenTikTokWebLogin = { navController.navigate("tiktok_web_login") }) }
-            composable("tiktok_web_login") { TikTokWebLoginScreen(onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) }
+            composable("tiktok_web_login") { TikTokWebLoginScreen(onDone = { navController.popBackStack() }) }
         }
     }
 }
