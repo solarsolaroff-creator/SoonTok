@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.example.soontok.BuildConfig
 import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.ModSettings
+import com.example.soontok.data.LocalVideosRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,12 +114,10 @@ fun CreateScreen() {
 
 private suspend fun publishVideo(context: android.content.Context, uri: Uri, title: String, description: String): String = withContext(Dispatchers.IO) {
     runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Не удалось прочитать видео")
         val backend = BuildConfig.SOONTOK_BACKEND_URL.trim().removeSuffix("/")
-        val client = OkHttpClient.Builder().callTimeout(90, TimeUnit.SECONDS).build()
-
-        // 1) Собственный бэкенд (если настроен)
         if (backend.isNotBlank() && !backend.contains("127.0.0.1") && !backend.contains("localhost")) {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Не удалось прочитать видео")
+            val client = OkHttpClient.Builder().callTimeout(90, TimeUnit.SECONDS).build()
             val key = BuildConfig.SOONTOK_API_KEY.trim()
             val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
             val uploadBody = JSONObject().put("video_base64", b64).put("filename", "upload.mp4").toString().toRequestBody("application/json".toMediaType())
@@ -143,14 +142,7 @@ private suspend fun publishVideo(context: android.content.Context, uri: Uri, tit
             return@runCatching "Опубликовано в SoonTok ✅"
         }
 
-        // 2) Локально (без внешних сервисов)
-        val dir = java.io.File(context.filesDir, "my_videos").apply { mkdirs() }
-        val out = java.io.File(dir, "video_${System.currentTimeMillis()}.mp4")
-        out.outputStream().use { it.write(bytes) }
-        val meta = java.io.File(dir, "videos.json")
-        val arr = if (meta.exists()) org.json.JSONArray(meta.readText()) else org.json.JSONArray()
-        arr.put(JSONObject().put("path", out.absolutePath).put("title", title).put("description", description).put("createdAt", System.currentTimeMillis()))
-        meta.writeText(arr.toString())
-        "Сохранено локально в SoonTok: ${out.name}"
+        LocalVideosRepository.publish(context, uri, title, description)
+        "Опубликовано в SoonTok ✅ (сохранено на устройстве)"
     }.getOrElse { "Ошибка: ${it.message}" }
 }

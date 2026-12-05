@@ -24,12 +24,15 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.soontok.data.ModSettings
 import com.example.soontok.data.TikwmRepository
+import com.example.soontok.data.LocalVideosRepository
+import androidx.compose.ui.platform.LocalContext
 import com.example.soontok.model.Video
 import com.example.soontok.ui.components.VideoPage
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
@@ -52,9 +55,17 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         loading = true
         error = null
         feedPage = 0
+        val local = runCatching { LocalVideosRepository.myVideos(context) }.getOrDefault(emptyList())
         runCatching { loadBatch(0) }
-            .onSuccess { videos = it.distinctBy { v -> v.id }; feedPage = 1; if (videos.isEmpty()) error = "Видео не загрузились. Проверь интернет/VPN и попробуй снова." }
-            .onFailure { videos = emptyList(); error = it.message ?: "Ошибка загрузки" }
+            .onSuccess {
+                videos = (local + it).distinctBy { v -> v.id }
+                feedPage = 1
+                if (videos.isEmpty()) error = "Видео не загрузились. Проверь интернет/VPN и попробуй снова."
+            }
+            .onFailure {
+                videos = local
+                if (videos.isEmpty()) error = it.message ?: "Ошибка загрузки"
+            }
         loading = false
     }
 

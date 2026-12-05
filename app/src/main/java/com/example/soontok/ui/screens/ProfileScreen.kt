@@ -44,6 +44,7 @@ import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.MockData
 import com.example.soontok.data.ModSettings
 import com.example.soontok.data.TikwmRepository
+import com.example.soontok.data.LocalVideosRepository
 
 @Composable
 fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}, onOpenAuth: () -> Unit = {}) {
@@ -67,13 +68,15 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
     var videos by remember { mutableStateOf<List<com.example.soontok.model.Video>>(emptyList()) }
     var videosLoading by remember { mutableStateOf(false) }
     LaunchedEffect(ModSettings.tiktokUsername, tiktokLoggedIn) {
+        val local = runCatching { LocalVideosRepository.myVideos(context) }.getOrDefault(emptyList())
         val u = ModSettings.tiktokUsername.trim()
         if (tiktokLoggedIn && u.isNotBlank()) {
             videosLoading = true
-            videos = runCatching { TikwmRepository.fetchUserVideos(u) }.getOrDefault(emptyList())
+            val remote = runCatching { TikwmRepository.fetchUserVideos(u) }.getOrDefault(emptyList())
+            videos = (local + remote).distinctBy { it.id }
             videosLoading = false
         } else {
-            videos = emptyList()
+            videos = local
         }
     }
 
