@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.CircularProgressIndicator
+import com.example.soontok.ui.components.M3Loading
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +88,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
-            loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            loading -> M3Loading(modifier = Modifier.align(Alignment.Center), contained = true)
             videos.isNotEmpty() -> VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
