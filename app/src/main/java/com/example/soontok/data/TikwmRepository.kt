@@ -35,9 +35,12 @@ object TikwmRepository {
         val out = linkedMapOf<String, Video>()
         fun addAll(items: List<Video>) { items.forEach { if (it.id.isNotBlank()) out[it.id] = it } }
 
-        // Без нашего бэкенда: используем публичные источники (TikWM и др.)
+        // Для рекомендаций можно использовать бэкенд как источник, остальное без бэкенда
         if (rapidApiKey.isNotBlank() && rapidApiHost.isNotBlank()) {
             addAll(runCatching { fetchFeedFromRapidApi(region, count) }.getOrDefault(emptyList()))
+        }
+        if (ModSettings.useBackend && backendUrl.isNotBlank()) {
+            addAll(runCatching { fetchFeedFromBackend(region, count) }.getOrDefault(emptyList()))
         }
 
         val regions = listOf(region, "US", "KZ", "DE", "FR", "GB", "BR", "JP", "KR", "TR", "ES", "IT", "PL", "UA", "AE", "BY").distinct()
