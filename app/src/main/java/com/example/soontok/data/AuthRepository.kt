@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit
 
 object AuthRepository {
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
-    private val supabaseBase get() = BuildConfig.SUPABASE_URL.trim().removeSuffix("/")
-    private val supabaseKey get() = BuildConfig.SUPABASE_ANON_KEY.trim()
+    private val firebaseApiKey get() = BuildConfig.FIREBASE_WEB_API_KEY.trim()
+    private val firebaseProjectId get() = BuildConfig.FIREBASE_PROJECT_ID.trim()
     private val backendBase get() = BuildConfig.SOONTOK_BACKEND_URL.trim().removeSuffix("/")
     private val backendKey get() = BuildConfig.SOONTOK_API_KEY.trim()
     private val jsonType = "application/json".toMediaType()
@@ -54,28 +54,29 @@ object AuthRepository {
     }
 
     fun isLoggedIn() = !accessToken.isNullOrBlank()
-
-    private fun backendConfigured() = backendBase.isNotBlank()
+    private fun backendConfigured() = backendBase.isNotBlank() && !backendBase.contains("127.0.0.1") && !backendBase.contains("localhost")
+    private fun firebaseConfigured() = firebaseApiKey.isNotBlank()
 
     suspend fun signUpEmail(email: String, password: String, usernameInput: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             if (backendConfigured()) return@runCatching signUpBackend(email, password, usernameInput)
-            ensureSupabaseConfigured()
-            val body = JSONObject().put("email", email).put("password", password)
-                .put("data", JSONObject().put("username", usernameInput)).toString().toRequestBody(jsonType)
-            val req = Request.Builder().url("$supabaseBase/auth/v1/signup").post(body)
-                .header("apikey", supabaseKey).header("Authorization", "Bearer $supabaseKey")
-                .header("Content-Type", "application/json").build()
+            ensureFirebaseConfigured()
+            val body = JSONObject().put("email", email).put("password", password).put("returnSecureToken", true)
+                .toString().toRequestBody(jsonType)
+            val req = Request.Builder()
+                .url("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$firebaseApiKey")
+                .post(body).header("Content-Type", "application/json").build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseError(raw))
+                if (!resp.isSuccessful) error(parseFirebaseError(raw))
                 val json = JSONObject(raw)
-                accessToken = json.optString("access_token").takeIf { it.isNotBlank() }
-                val user = json.optJSONObject("user")
-                userId = user?.optString("id")
-                userEmail = user?.optString("email")
-                username = user?.optJSONObject("user_metadata")?.optString("username")
+                accessToken = json.optString("idToken").takeIf { it.isNotBlank() }
+                userId = json.optString("localId")
+                userEmail = json.optString("email").ifBlank { email }
+                username = usernameInput
             }
+            // Сохраняем username в Firestore профиле (best-effort)
+            runCatching { upsertProfile(usernameInput) }
             persist()
         }
     }
@@ -83,21 +84,21 @@ object AuthRepository {
     suspend fun signInEmail(email: String, password: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             if (backendConfigured()) return@runCatching signInBackend(email, password)
-            ensureSupabaseConfigured()
-            val body = JSONObject().put("email", email).put("password", password).toString().toRequestBody(jsonType)
-            val req = Request.Builder().url("$supabaseBase/auth/v1/token?grant_type=password").post(body)
-                .header("apikey", supabaseKey).header("Authorization", "Bearer $supabaseKey")
-                .header("Content-Type", "application/json").build()
+            ensureFirebaseConfigured()
+            val body = JSONObject().put("email", email).put("password", password).put("returnSecureToken", true)
+                .toString().toRequestBody(jsonType)
+            val req = Request.Builder()
+                .url("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$firebaseApiKey")
+                .post(body).header("Content-Type", "application/json").build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseError(raw))
+                if (!resp.isSuccessful) error(parseFirebaseError(raw))
                 val json = JSONObject(raw)
-                accessToken = json.optString("access_token").takeIf { it.isNotBlank() }
-                val user = json.optJSONObject("user")
-                userId = user?.optString("id")
-                userEmail = user?.optString("email")
-                username = user?.optJSONObject("user_metadata")?.optString("username")
+                accessToken = json.optString("idToken").takeIf { it.isNotBlank() }
+                userId = json.optString("localId")
+                userEmail = json.optString("email").ifBlank { email }
             }
+            runCatching { loadProfile() }
             persist()
         }
     }
@@ -138,65 +139,82 @@ object AuthRepository {
     }
 
     suspend fun signInPhoneOtp(phone: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (backendConfigured()) error("OTP по телефону в SoonTok backend пока не настроен. Используй email.")
-            ensureSupabaseConfigured()
-            val body = JSONObject().put("phone", phone).toString().toRequestBody(jsonType)
-            val req = Request.Builder().url("$supabaseBase/auth/v1/otp").post(body)
-                .header("apikey", supabaseKey).header("Authorization", "Bearer $supabaseKey")
-                .header("Content-Type", "application/json").build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseError(raw))
-            }
-        }
+        runCatching { error("Вход по телефону через Firebase пока не настроен. Используй email.") }
     }
 
-    suspend fun updatePassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (backendConfigured()) error("Смена пароля через SoonTok backend пока не реализована.")
-            ensureSupabaseConfigured()
-            val token = accessToken ?: error("Not logged in")
-            val body = JSONObject().put("password", newPassword).toString().toRequestBody(jsonType)
-            val req = Request.Builder().url("$supabaseBase/auth/v1/user").put(body)
-                .header("apikey", supabaseKey).header("Authorization", "Bearer $token")
-                .header("Content-Type", "application/json").build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseError(raw))
-            }
-        }
+    fun logout() {
+        accessToken = null
+        userId = null
+        userEmail = null
+        username = null
+        persist()
     }
 
-    suspend fun signInWithTikTokCode(code: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updateProfile(newUsername: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            if (!backendConfigured()) error("SOONTOK_BACKEND_URL не настроен")
-            val body = JSONObject().put("code", code).put("redirect_uri", BuildConfig.TIKTOK_REDIRECT_URI)
-                .toString().toRequestBody(jsonType)
-            val b = Request.Builder().url("$backendBase/v1/auth/tiktok").post(body).header("Content-Type", "application/json")
-            if (backendKey.isNotBlank()) b.header("X-API-Key", backendKey)
-            client.newCall(b.build()).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseError(raw))
-                val json = JSONObject(raw)
-                accessToken = json.optString("token").takeIf { it.isNotBlank() }
-                val user = json.optJSONObject("user")
-                userId = user?.optString("id")
-                userEmail = user?.optString("email")
-                username = user?.optString("username")
+            if (backendConfigured()) {
+                val body = JSONObject().put("username", newUsername).toString().toRequestBody(jsonType)
+                val b = Request.Builder().url("$backendBase/v1/auth/profile").put(body).header("Content-Type", "application/json")
+                if (backendKey.isNotBlank()) b.header("X-API-Key", backendKey)
+                val token = accessToken
+                if (!token.isNullOrBlank()) b.header("Authorization", "Bearer $token")
+                client.newCall(b.build()).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) error(parseError(raw))
+                }
+            } else {
+                runCatching { upsertProfile(newUsername) }
             }
+            username = newUsername
             persist()
         }
     }
 
-    fun signOut() { accessToken = null; userId = null; userEmail = null; username = null; persist() }
-
-    private fun ensureSupabaseConfigured() {
-        if (supabaseBase.isBlank() || supabaseKey.isBlank()) error("Supabase не настроен (SUPABASE_URL/SUPABASE_ANON_KEY). В CI добавь GitHub Secrets.")
+    private fun upsertProfile(name: String) {
+        val uid = userId ?: return
+        if (firebaseProjectId.isBlank()) return
+        val token = accessToken ?: return
+        val body = JSONObject().put("fields", JSONObject()
+            .put("username", fsString(name))
+            .put("email", fsString(userEmail.orEmpty()))
+        ).toString().toRequestBody(jsonType)
+        val req = Request.Builder()
+            .url("https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/(default)/documents/profiles/$uid")
+            .patch(body)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .build()
+        client.newCall(req).execute().close()
     }
+
+    private fun loadProfile() {
+        val uid = userId ?: return
+        if (firebaseProjectId.isBlank()) return
+        val token = accessToken ?: return
+        val req = Request.Builder()
+            .url("https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/(default)/documents/profiles/$uid")
+            .get().header("Authorization", "Bearer $token").build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return
+            val raw = resp.body?.string().orEmpty()
+            val fields = JSONObject(raw).optJSONObject("fields") ?: return
+            val name = fields.optJSONObject("username")?.optString("stringValue").orEmpty()
+            if (name.isNotBlank()) username = name
+        }
+    }
+
+    private fun fsString(v: String) = JSONObject().put("stringValue", v)
+
+    private fun ensureFirebaseConfigured() {
+        if (!firebaseConfigured()) error("Firebase не настроен (FIREBASE_WEB_API_KEY / FIREBASE_PROJECT_ID).")
+    }
+
+    private fun parseFirebaseError(raw: String): String = runCatching {
+        JSONObject(raw).optJSONObject("error")?.optString("message")?.ifBlank { raw.take(200) } ?: raw.take(200)
+    }.getOrDefault(raw.take(200))
 
     private fun parseError(raw: String): String = runCatching {
         val j = JSONObject(raw)
-        j.optString("error").ifBlank { j.optString("msg") }.ifBlank { j.optString("error_description") }.ifBlank { j.optString("message") }.ifBlank { raw }
-    }.getOrDefault(raw.ifBlank { "Unknown error" })
+        j.optString("error").ifBlank { j.optString("msg").ifBlank { raw.take(200) } }
+    }.getOrDefault(raw.take(200))
 }

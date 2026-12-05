@@ -106,7 +106,7 @@ fun CreateScreen() {
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Spacer(Modifier.height(8.dp))
-        Text("Видео публикуется в SoonTok (через Supabase/бэкенд, если настроены). TikTok не обязателен.", style = MaterialTheme.typography.bodySmall)
+        Text("Видео публикуется в SoonTok (через Firebase/бэкенд, если настроены). TikTok не обязателен.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -114,49 +114,58 @@ fun CreateScreen() {
 private suspend fun publishVideo(context: android.content.Context, uri: Uri, title: String, description: String): String = withContext(Dispatchers.IO) {
     runCatching {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Не удалось прочитать видео")
-        val supabaseUrl = BuildConfig.SUPABASE_URL.trim().removeSuffix("/")
-        val supabaseKey = BuildConfig.SUPABASE_ANON_KEY.trim()
+        val fbProject = BuildConfig.FIREBASE_PROJECT_ID.trim()
+        val fbKey = BuildConfig.FIREBASE_WEB_API_KEY.trim()
+        val fbBucket = BuildConfig.FIREBASE_STORAGE_BUCKET.trim().ifBlank { if (fbProject.isNotBlank()) "$fbProject.appspot.com" else "" }
         val backend = BuildConfig.SOONTOK_BACKEND_URL.trim().removeSuffix("/")
         val client = OkHttpClient.Builder().callTimeout(90, TimeUnit.SECONDS).build()
 
-        // 1) Supabase (без своего хостинга)
-        if (supabaseUrl.isNotBlank() && supabaseKey.isNotBlank()) {
-            val token = AuthRepository.accessToken ?: supabaseKey
-            val fileName = "upload_${System.currentTimeMillis()}.mp4"
-            val uploadReq = Request.Builder()
-                .url("$supabaseUrl/storage/v1/object/videos/$fileName")
+        // 1) Firebase (без своего хостинга, без Google-входа)
+        if (fbProject.isNotBlank() && fbKey.isNotBlank() && fbBucket.isNotBlank()) {
+            val token = AuthRepository.accessToken
+            val fileName = "uploads/${System.currentTimeMillis()}_${AuthRepository.userId ?: "anon"}.mp4"
+            val encodedName = java.net.URLEncoder.encode(fileName, "UTF-8")
+            val uploadUrl = "https://firebasestorage.googleapis.com/v0/b/$fbBucket/o?uploadType=media&name=$encodedName"
+            val uploadReq = Request.Builder().url(uploadUrl)
                 .post(bytes.toRequestBody("video/mp4".toMediaType()))
-                .header("apikey", supabaseKey)
-                .header("Authorization", "Bearer $token")
                 .header("Content-Type", "video/mp4")
+                .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
                 .build()
-            val publicUrl = client.newCall(uploadReq).execute().use { resp ->
+            val downloadToken = client.newCall(uploadReq).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("Ошибка загрузки в Supabase: ${resp.code} ${raw.take(120)}")
-                "$supabaseUrl/storage/v1/object/public/videos/$fileName"
+                if (!resp.isSuccessful) error("Ошибка загрузки в Firebase: ${resp.code} ${raw.take(160)}")
+                JSONObject(raw).optString("downloadTokens").ifBlank { "" }
             }
+            val publicUrl = "https://firebasestorage.googleapis.com/v0/b/$fbBucket/o/$encodedName?alt=media" +
+                (if (downloadToken.isNotBlank()) "&token=$downloadToken" else "")
 
-            val payload = JSONObject()
-                .put("title", title.ifBlank { "Видео" })
-                .put("description", description)
-                .put("video_url", publicUrl)
-                .put("region", ModSettings.region)
-            val insertReq = Request.Builder()
-                .url("$supabaseUrl/rest/v1/videos")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .header("apikey", supabaseKey)
-                .header("Authorization", "Bearer $token")
+            val fields = JSONObject()
+                .put("title", fsStr(title.ifBlank { "Видео" }))
+                .put("description", fsStr(description))
+                .put("video_url", fsStr(publicUrl))
+                .put("region", fsStr(ModSettings.region))
+                .put("author_id", fsStr(AuthRepository.userId.orEmpty()))
+                .put("author_username", fsStr(AuthRepository.username.orEmpty()))
+                .put("author_name", fsStr(AuthRepository.username.orEmpty()))
+                .put("likes_count", fsInt(0))
+                .put("comments_count", fsInt(0))
+                .put("bookmarks_count", fsInt(0))
+                .put("shares_count", fsInt(0))
+            val body = JSONObject().put("fields", fields).toString().toRequestBody("application/json".toMediaType())
+            val docReq = Request.Builder()
+                .url("https://firestore.googleapis.com/v1/projects/$fbProject/databases/(default)/documents/videos?key=$fbKey")
+                .post(body)
                 .header("Content-Type", "application/json")
-                .header("Prefer", "return=minimal")
+                .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
                 .build()
-            client.newCall(insertReq).execute().use { resp ->
+            client.newCall(docReq).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("Видео загружено, но не сохранено в ленте: ${resp.code} ${raw.take(120)}")
+                if (!resp.isSuccessful) error("Видео загружено, но не сохранено в ленте: ${resp.code} ${raw.take(160)}")
             }
             return@runCatching "Опубликовано в SoonTok ✅"
         }
 
-        // 2) Собственный бэкенд (если настроен не localhost по умолчанию)
+        // 2) Собственный бэкенд (если настроен)
         if (backend.isNotBlank() && !backend.contains("127.0.0.1") && !backend.contains("localhost")) {
             val key = BuildConfig.SOONTOK_API_KEY.trim()
             val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
@@ -169,11 +178,11 @@ private suspend fun publishVideo(context: android.content.Context, uri: Uri, tit
                 val json = JSONObject(raw)
                 json.optString("full_url").ifBlank { backend + json.optString("url") }
             }
-            val body = JSONObject().put("title", title).put("description", description).put("video_url", videoUrl).put("region", ModSettings.region)
+            val bodyJson = JSONObject().put("title", title).put("description", description).put("video_url", videoUrl).put("region", ModSettings.region)
                 .toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder().url("$backend/v1/publish").post(body).header("Content-Type", "application/json")
+            val req = Request.Builder().url("$backend/v1/publish").post(bodyJson).header("Content-Type", "application/json")
                 .apply { if (key.isNotBlank()) header("X-API-Key", key) }
-                .apply { val token = AuthRepository.accessToken; if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+                .apply { val t = AuthRepository.accessToken; if (!t.isNullOrBlank()) header("Authorization", "Bearer $t") }
                 .build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
@@ -182,6 +191,9 @@ private suspend fun publishVideo(context: android.content.Context, uri: Uri, tit
             return@runCatching "Опубликовано в SoonTok ✅"
         }
 
-        "Не настроена публикация. Нужен Supabase (SUPABASE_URL/SUPABASE_ANON_KEY) или свой бэкенд (SOONTOK_BACKEND_URL)."
+        "Не настроена публикация. Нужен Firebase (FIREBASE_PROJECT_ID/FIREBASE_WEB_API_KEY) или свой бэкенд (SOONTOK_BACKEND_URL)."
     }.getOrElse { "Ошибка: ${it.message}" }
 }
+
+private fun fsStr(v: String) = JSONObject().put("stringValue", v)
+private fun fsInt(v: Int) = JSONObject().put("integerValue", v.toString())

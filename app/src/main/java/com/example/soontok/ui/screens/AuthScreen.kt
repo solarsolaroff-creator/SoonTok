@@ -94,7 +94,7 @@ fun AuthScreen(onAuthed: () -> Unit, onBack: () -> Unit, onOpenTikTokWebLogin: (
                     scope.launch {
                         val res = AuthRepository.signInPhoneOtp(phone.trim())
                         loading = false
-                        res.onSuccess { msg = "OTP отправлен (если SMS настроен в Supabase)" }.onFailure { msg = it.message ?: "Ошибка" }
+                        res.onSuccess { msg = "OTP отправлен (если SMS настроен)" }.onFailure { msg = it.message ?: "Ошибка" }
                     }
                 }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
                     Text("Войти по номеру телефона (OTP)")
