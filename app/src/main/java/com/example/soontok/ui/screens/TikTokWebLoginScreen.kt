@@ -20,6 +20,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -71,9 +74,16 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(title, maxLines = 1) }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
-        })
+        TopAppBar(
+            title = { Text(title, maxLines = 1) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+            actions = {
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/login/"))) }
+                        .onFailure { Toast.makeText(context, "Не удалось открыть браузер", Toast.LENGTH_SHORT).show() }
+                }) { Text("В браузере") }
+            }
+        )
     }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (loading) {
