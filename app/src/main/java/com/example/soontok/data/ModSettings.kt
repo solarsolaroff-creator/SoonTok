@@ -13,6 +13,7 @@ object ModSettings {
     private const val KEY_VISUAL_VERIFIED = "visual_verified_users"
     private const val KEY_UI_STYLE = "ui_style"
     private const val KEY_FOLLOWED_USERS = "followed_users"
+    private const val KEY_WEB_PROXY = "web_proxy"
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -23,6 +24,7 @@ object ModSettings {
         visualVerifiedUsers = prefs.getStringSet(KEY_VISUAL_VERIFIED, emptySet())?.toSet() ?: emptySet()
         followedUsers = prefs.getStringSet(KEY_FOLLOWED_USERS, emptySet())?.toSet() ?: emptySet()
         uiStyle = prefs.getString(KEY_UI_STYLE, "m3_dynamic") ?: "m3_dynamic"
+        webProxy = prefs.getString(KEY_WEB_PROXY, "") ?: ""
     }
 
     fun saveTikTokSession(context: Context, value: String, username: String = "", avatarUrl: String = "") {
@@ -41,6 +43,12 @@ object ModSettings {
     var visualVerifiedUsers by mutableStateOf<Set<String>>(emptySet())
     var followedUsers by mutableStateOf<Set<String>>(emptySet())
     var uiStyle by mutableStateOf("m3_dynamic")
+    var webProxy by mutableStateOf("")
+
+    fun saveWebProxy(context: Context, value: String) {
+        webProxy = value.trim()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_WEB_PROXY, webProxy).apply()
+    }
 
     fun saveUiStyle(context: Context, value: String) {
         uiStyle = value

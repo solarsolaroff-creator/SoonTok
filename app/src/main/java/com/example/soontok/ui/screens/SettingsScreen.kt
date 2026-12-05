@@ -46,8 +46,10 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail: (String) -> Unit = {}, onOpenRegion: () -> Unit = {}, onOpenStyle: () -> Unit = {}) {
     var showPasswordDialog by remember { mutableStateOf(false) }
     var showSessionDialog by remember { mutableStateOf(false) }
+    var showProxyDialog by remember { mutableStateOf(false) }
     var newPassword by remember { mutableStateOf("") }
     var sessionInput by remember { mutableStateOf(ModSettings.tiktokSessionId) }
+    var proxyInput by remember { mutableStateOf(ModSettings.webProxy) }
     var sessionChecking by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -71,6 +73,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
         ) {
             item { SectionTitle("Настройки мода") }
             item { NavRow("Стиль интерфейса (M3/M2/Primer/Windows)", when (ModSettings.uiStyle) { "m2" -> "Material 2"; "m3_blue" -> "Material 3 Blue"; "m3_pink" -> "Material 3 Pink"; "primer" -> "Primer (GitHub)"; "windows" -> "Windows (Fluent)"; else -> "Material 3 Material You" }) { onOpenStyle() } }
+            item { NavRow("Прокси для веб-входа", if (ModSettings.webProxy.isBlank()) "Не задан (host:port)" else ModSettings.webProxy) { proxyInput = ModSettings.webProxy; showProxyDialog = true } }
             item { NavRow("Лого", if (ModSettings.logoMode == "custom") "Свой URL" else "SoonTok (по умолчанию)") { ModSettings.logoMode = if (ModSettings.logoMode == "default") "custom" else "default" } }
             if (ModSettings.logoMode == "custom") {
                 item { OutlinedTextField(ModSettings.customLogoUrl, { ModSettings.customLogoUrl = it }, label = { Text("URL логотипа") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true) }
@@ -161,6 +164,21 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
                     showSessionDialog = false
                 }) { Text("Удалить") }
             }
+        )
+    }
+    if (showProxyDialog) {
+        AlertDialog(
+            onDismissRequest = { showProxyDialog = false },
+            title = { Text("Прокси для веб-входа") },
+            text = {
+                Column {
+                    Text("Формат: host:port (например 127.0.0.1:8080). Применяется для WebView входа TikTok.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.padding(top = 8.dp))
+                    OutlinedTextField(proxyInput, { proxyInput = it }, label = { Text("host:port") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(onClick = { ModSettings.saveWebProxy(context, proxyInput); showProxyDialog = false; msg = if (ModSettings.webProxy.isBlank()) "Прокси отключён" else "Прокси сохранён" }) { Text("Сохранить") } },
+            dismissButton = { TextButton(onClick = { ModSettings.saveWebProxy(context, ""); proxyInput = ""; showProxyDialog = false; msg = "Прокси отключён" }) { Text("Удалить") } }
         )
     }
     if (msg != null) {

@@ -127,6 +127,21 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                                 return false
                             }
                         }
+                        val proxy = ModSettings.webProxy.trim()
+                        if (proxy.isNotBlank()) {
+                            runCatching {
+                                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) {
+                                    val config = androidx.webkit.ProxyConfig.Builder().addProxyRule(proxy).build()
+                                    androidx.webkit.ProxyController.getInstance().setProxyOverride(config, { }, { })
+                                }
+                            }
+                        } else {
+                            runCatching {
+                                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) {
+                                    androidx.webkit.ProxyController.getInstance().clearProxyOverride({ }, { })
+                                }
+                            }
+                        }
                         loadUrl("https://www.tiktok.com/login/")
                     }
                 },
