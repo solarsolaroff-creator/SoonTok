@@ -42,6 +42,8 @@ private val options = listOf(
     StyleOption("m3_pink", "Material 3 — Фиолетовый", "Классическая M3 палитра SoonTok (фиолетовая).", "M3"),
     StyleOption("m3_blue", "Material 3 — Синий", "Спокойная M3 палитра в синих тонах.", "M3"),
     StyleOption("m2", "Material 2 — Классика", "Классический стиль Material 2 (синий/teal), как в старых приложениях.", "M2"),
+    StyleOption("primer", "Primer — GitHub", "Стиль GitHub Primer: чистые цвета, нейтральные поверхности, синий акцент.", "Primer"),
+    StyleOption("windows", "Windows — Fluent", "Стиль Windows/Fluent: синий акцент, нейтральные серые поверхности.", "Win"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
