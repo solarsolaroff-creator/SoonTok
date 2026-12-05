@@ -57,6 +57,21 @@ object TikwmRepository {
         runCatching { searchUsersFromTikwm(query, cursor, count) }.getOrDefault(emptyList())
     }
 
+    suspend fun fetchUserVideos(username: String, cursor: String = "0", count: Int = 30): List<Video> = withContext(Dispatchers.IO) {
+        val uid = username.trim().removePrefix("@")
+        if (uid.isBlank()) return@withContext emptyList()
+        for (base in tikwmBases) {
+            val items = runCatching {
+                val body = FormBody.Builder().add("unique_id", uid).add("count", count.toString()).add("cursor", cursor)
+                if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
+                val json = postJson("$base/user/posts", body.build())
+                parseFeed(json)
+            }.getOrDefault(emptyList())
+            if (items.isNotEmpty()) return@withContext items
+        }
+        emptyList()
+    }
+
     suspend fun fetchComments(videoUrl: String, cursor: Int = 0, count: Int = 20): List<Comment> = withContext(Dispatchers.IO) {
         runCatching { commentsFromTikwm(videoUrl, cursor, count) }.getOrDefault(emptyList())
     }

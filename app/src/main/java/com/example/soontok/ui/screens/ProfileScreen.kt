@@ -28,6 +28,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +43,7 @@ import coil.compose.AsyncImage
 import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.MockData
 import com.example.soontok.data.ModSettings
+import com.example.soontok.data.TikwmRepository
 
 @Composable
 fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}, onOpenAuth: () -> Unit = {}) {
@@ -58,7 +64,18 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
         tiktokLoggedIn && ModSettings.tiktokAvatarUrl.isNotBlank() -> ModSettings.tiktokAvatarUrl
         else -> "https://i.pravatar.cc/150?img=3"
     }
-    val videos = emptyList<com.example.soontok.model.Video>()
+    var videos by remember { mutableStateOf<List<com.example.soontok.model.Video>>(emptyList()) }
+    var videosLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(ModSettings.tiktokUsername, tiktokLoggedIn) {
+        val u = ModSettings.tiktokUsername.trim()
+        if (tiktokLoggedIn && u.isNotBlank()) {
+            videosLoading = true
+            videos = runCatching { TikwmRepository.fetchUserVideos(u) }.getOrDefault(emptyList())
+            videosLoading = false
+        } else {
+            videos = emptyList()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -138,6 +155,11 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
         }
 
         Spacer(Modifier.height(16.dp))
+        if (videosLoading) {
+            Text("Загрузка видео...", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (videos.isEmpty()) {
+            Text("Видео пока нет", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxSize(),
@@ -145,7 +167,7 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            items(videos + videos) { video ->
+            items(videos) { video ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
