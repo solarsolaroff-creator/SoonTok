@@ -14,8 +14,6 @@ import java.util.concurrent.TimeUnit
 
 object AuthRepository {
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
-    private val firebaseApiKey get() = BuildConfig.FIREBASE_WEB_API_KEY.trim()
-    private val firebaseProjectId get() = BuildConfig.FIREBASE_PROJECT_ID.trim()
     private val backendBase get() = BuildConfig.SOONTOK_BACKEND_URL.trim().removeSuffix("/")
     private val backendKey get() = BuildConfig.SOONTOK_API_KEY.trim()
     private val jsonType = "application/json".toMediaType()
@@ -55,51 +53,18 @@ object AuthRepository {
 
     fun isLoggedIn() = !accessToken.isNullOrBlank()
     private fun backendConfigured() = backendBase.isNotBlank() && !backendBase.contains("127.0.0.1") && !backendBase.contains("localhost")
-    private fun firebaseConfigured() = firebaseApiKey.isNotBlank()
 
     suspend fun signUpEmail(email: String, password: String, usernameInput: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             if (backendConfigured()) return@runCatching signUpBackend(email, password, usernameInput)
-            ensureFirebaseConfigured()
-            val body = JSONObject().put("email", email).put("password", password).put("returnSecureToken", true)
-                .toString().toRequestBody(jsonType)
-            val req = Request.Builder()
-                .url("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$firebaseApiKey")
-                .post(body).header("Content-Type", "application/json").build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseFirebaseError(raw))
-                val json = JSONObject(raw)
-                accessToken = json.optString("idToken").takeIf { it.isNotBlank() }
-                userId = json.optString("localId")
-                userEmail = json.optString("email").ifBlank { email }
-                username = usernameInput
-            }
-            // Сохраняем username в Firestore профиле (best-effort)
-            runCatching { upsertProfile(usernameInput) }
-            persist()
+            error("Регистрация не настроена. Настрой бэкенд (SOONTOK_BACKEND_URL) или войди через TikTok.")
         }
     }
 
     suspend fun signInEmail(email: String, password: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             if (backendConfigured()) return@runCatching signInBackend(email, password)
-            ensureFirebaseConfigured()
-            val body = JSONObject().put("email", email).put("password", password).put("returnSecureToken", true)
-                .toString().toRequestBody(jsonType)
-            val req = Request.Builder()
-                .url("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$firebaseApiKey")
-                .post(body).header("Content-Type", "application/json").build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(parseFirebaseError(raw))
-                val json = JSONObject(raw)
-                accessToken = json.optString("idToken").takeIf { it.isNotBlank() }
-                userId = json.optString("localId")
-                userEmail = json.optString("email").ifBlank { email }
-            }
-            runCatching { loadProfile() }
-            persist()
+            error("Вход по email не настроен. Настрой бэкенд (SOONTOK_BACKEND_URL) или войди через TikTok.")
         }
     }
 
@@ -139,7 +104,7 @@ object AuthRepository {
     }
 
     suspend fun signInPhoneOtp(phone: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching { error("Вход по телефону через Firebase пока не настроен. Используй email.") }
+        runCatching { error("Вход по телефону пока не настроен. Используй email или TikTok.") }
     }
 
     fun logout() {
@@ -162,56 +127,12 @@ object AuthRepository {
                     val raw = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) error(parseError(raw))
                 }
-            } else {
-                runCatching { upsertProfile(newUsername) }
             }
             username = newUsername
             persist()
         }
     }
 
-    private fun upsertProfile(name: String) {
-        val uid = userId ?: return
-        if (firebaseProjectId.isBlank()) return
-        val token = accessToken ?: return
-        val body = JSONObject().put("fields", JSONObject()
-            .put("username", fsString(name))
-            .put("email", fsString(userEmail.orEmpty()))
-        ).toString().toRequestBody(jsonType)
-        val req = Request.Builder()
-            .url("https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/(default)/documents/profiles/$uid")
-            .patch(body)
-            .header("Authorization", "Bearer $token")
-            .header("Content-Type", "application/json")
-            .build()
-        client.newCall(req).execute().close()
-    }
-
-    private fun loadProfile() {
-        val uid = userId ?: return
-        if (firebaseProjectId.isBlank()) return
-        val token = accessToken ?: return
-        val req = Request.Builder()
-            .url("https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/(default)/documents/profiles/$uid")
-            .get().header("Authorization", "Bearer $token").build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return
-            val raw = resp.body?.string().orEmpty()
-            val fields = JSONObject(raw).optJSONObject("fields") ?: return
-            val name = fields.optJSONObject("username")?.optString("stringValue").orEmpty()
-            if (name.isNotBlank()) username = name
-        }
-    }
-
-    private fun fsString(v: String) = JSONObject().put("stringValue", v)
-
-    private fun ensureFirebaseConfigured() {
-        if (!firebaseConfigured()) error("Firebase не настроен (FIREBASE_WEB_API_KEY / FIREBASE_PROJECT_ID).")
-    }
-
-    private fun parseFirebaseError(raw: String): String = runCatching {
-        JSONObject(raw).optJSONObject("error")?.optString("message")?.ifBlank { raw.take(200) } ?: raw.take(200)
-    }.getOrDefault(raw.take(200))
 
     private fun parseError(raw: String): String = runCatching {
         val j = JSONObject(raw)

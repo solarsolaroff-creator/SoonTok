@@ -15,9 +15,7 @@ val soontokApiKey = (localProps.getProperty("SOONTOK_API_KEY") ?: localProps.get
 val pocketbaseUrl = (localProps.getProperty("POCKETBASE_URL") ?: System.getenv("POCKETBASE_URL") ?: "http://127.0.0.1:8090").trim().removeSuffix("/")
 val rapidApiKey = (localProps.getProperty("RAPIDAPI_KEY") ?: System.getenv("RAPIDAPI_KEY") ?: "").trim()
 val rapidApiHost = (localProps.getProperty("RAPIDAPI_HOST") ?: System.getenv("RAPIDAPI_HOST") ?: "").trim()
-val firebaseProjectId = (localProps.getProperty("FIREBASE_PROJECT_ID") ?: System.getenv("FIREBASE_PROJECT_ID") ?: "").trim()
-val firebaseWebApiKey = (localProps.getProperty("FIREBASE_WEB_API_KEY") ?: System.getenv("FIREBASE_WEB_API_KEY") ?: "").trim()
-val firebaseStorageBucket = (localProps.getProperty("FIREBASE_STORAGE_BUCKET") ?: System.getenv("FIREBASE_STORAGE_BUCKET") ?: (if (firebaseProjectId.isNotBlank()) "$firebaseProjectId.appspot.com" else "")).trim()
+
 val tiktokClientKey = (localProps.getProperty("TIKTOK_CLIENT_KEY") ?: System.getenv("TIKTOK_CLIENT_KEY") ?: "").trim()
 val tiktokRedirectUri = (localProps.getProperty("TIKTOK_REDIRECT_URI") ?: System.getenv("TIKTOK_REDIRECT_URI") ?: "").trim()
 
@@ -38,9 +36,6 @@ android {
         buildConfigField("String", "POCKETBASE_URL", "\"${pocketbaseUrl}\"")
         buildConfigField("String", "RAPIDAPI_KEY", "\"${rapidApiKey}\"")
         buildConfigField("String", "RAPIDAPI_HOST", "\"${rapidApiHost}\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseProjectId}\"")
-        buildConfigField("String", "FIREBASE_WEB_API_KEY", "\"${firebaseWebApiKey}\"")
-        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"${firebaseStorageBucket}\"")
         buildConfigField("String", "TIKTOK_CLIENT_KEY", "\"${tiktokClientKey}\"")
         buildConfigField("String", "TIKTOK_REDIRECT_URI", "\"${tiktokRedirectUri}\"")
 
