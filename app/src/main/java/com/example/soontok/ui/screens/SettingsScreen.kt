@@ -70,7 +70,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
                 .padding(padding)
         ) {
             item { SectionTitle("Настройки мода") }
-            item { androidx.compose.foundation.layout.Box(Modifier.clickable { onOpenStyle() }) { NavRow("Стиль интерфейса (M3/M2)", when (ModSettings.uiStyle) { "m2" -> "Material 2"; "m3_blue" -> "Material 3 Blue"; "m3_pink" -> "Material 3 Pink"; else -> "Material 3 Material You" }) } }
+            item { androidx.compose.foundation.layout.Box(Modifier.clickable { onOpenStyle() }) { NavRow("Стиль интерфейса (M3/M2/Primer/Windows)", when (ModSettings.uiStyle) { "m2" -> "Material 2"; "m3_blue" -> "Material 3 Blue"; "m3_pink" -> "Material 3 Pink"; "primer" -> "Primer (GitHub)"; "windows" -> "Windows (Fluent)"; else -> "Material 3 Material You" }) } }
             item { androidx.compose.foundation.layout.Box(Modifier.clickable { ModSettings.logoMode = if (ModSettings.logoMode == "default") "custom" else "default" }) { NavRow("Лого", if (ModSettings.logoMode == "custom") "Свой URL" else "SoonTok (по умолчанию)") } }
             if (ModSettings.logoMode == "custom") {
                 item { OutlinedTextField(ModSettings.customLogoUrl, { ModSettings.customLogoUrl = it }, label = { Text("URL логотипа") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true) }
