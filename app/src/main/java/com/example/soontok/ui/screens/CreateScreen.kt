@@ -1,11 +1,14 @@
 package com.example.soontok.ui.screens
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.soontok.BuildConfig
+import com.example.soontok.data.AuthRepository
+import com.example.soontok.data.ModSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,10 +50,18 @@ fun CreateScreen() {
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    val loggedIn = AuthRepository.isLoggedIn() || ModSettings.tiktokSessionId.isNotBlank()
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         videoUri = uri
-        status = if (uri != null) "Видео выбрано" else null
+        status = if (uri != null) "Видео выбрано из галереи" else null
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (uri != null) {
+            videoUri = uri
+            status = "Видео записано камерой"
+        }
     }
 
     Column(
@@ -56,25 +69,41 @@ fun CreateScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Создать видео", style = MaterialTheme.typography.headlineSmall)
-        OutlinedButton(onClick = { picker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (videoUri == null) "Выбрать видео" else "Видео выбрано: изменить")
+
+        if (!loggedIn) {
+            Text("Чтобы выложить видео, нужно войти в аккаунт.", color = MaterialTheme.colorScheme.error)
+            Text("Войдите через профиль/настройки, затем вернитесь сюда.", style = MaterialTheme.typography.bodySmall)
         }
-        videoUri?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall) }
-        OutlinedTextField(title, { title = it }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(description, { description = it }, label = { Text("Описание") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { galleryPicker.launch("video/*") }, modifier = Modifier.weight(1f)) {
+                Text("Галерея")
+            }
+            OutlinedButton(onClick = {
+                val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+                cameraLauncher.launch(intent)
+            }, modifier = Modifier.weight(1f)) {
+                Text("Камера")
+            }
+        }
+
+        videoUri?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+        OutlinedTextField(title, { title = it }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = loggedIn)
+        OutlinedTextField(description, { description = it }, label = { Text("Описание") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = loggedIn)
         Button(onClick = {
-            if (videoUri == null) { status = "Сначала выбери видео"; return@Button }
+            if (!loggedIn) { status = "Сначала войдите в аккаунт"; return@Button }
+            if (videoUri == null) { status = "Сначала выберите или запишите видео"; return@Button }
             loading = true; status = null
             scope.launch {
                 status = publishVideo(context, videoUri!!, title, description)
                 loading = false
             }
-        }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+        }, enabled = !loading && loggedIn, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "Публикация..." else "Опубликовать")
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Spacer(Modifier.height(8.dp))
-        Text("Видео выбирается с устройства. Публикация отправляется на настроенный бэкенд.", style = MaterialTheme.typography.bodySmall)
+        Text("Видео выбирается из галереи или записывается камерой. Публикация доступна только после входа.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -107,6 +136,10 @@ private suspend fun publishVideo(context: android.content.Context, uri: Uri, tit
         val req = Request.Builder().url("$base/v1/publish").post(body)
             .header("Content-Type", "application/json")
             .apply { if (key.isNotBlank()) header("X-API-Key", key) }
+            .apply {
+                val token = AuthRepository.accessToken
+                if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
+            }
             .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()

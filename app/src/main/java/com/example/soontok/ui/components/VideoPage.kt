@@ -73,6 +73,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.ModSettings
 import com.example.soontok.model.Video
 import kotlinx.coroutines.delay
@@ -236,7 +237,11 @@ fun VideoPage(
                     icon = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                     label = video.likes,
                     tint = if (liked) Color(0xFFFF4D67) else Color.White,
-                    onClick = { liked = !liked }
+                    onClick = {
+                        val loggedIn = AuthRepository.isLoggedIn() || ModSettings.tiktokSessionId.isNotBlank()
+                        if (!loggedIn) { Toast.makeText(context, "Войдите в аккаунт, чтобы ставить лайки", Toast.LENGTH_SHORT).show() }
+                        else liked = !liked
+                    }
                 )
                 ActionButton(
                     icon = Icons.Outlined.ChatBubbleOutline,
@@ -247,7 +252,11 @@ fun VideoPage(
                     icon = if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     label = video.bookmarks,
                     tint = if (bookmarked) MaterialTheme.colorScheme.primaryContainer else Color.White,
-                    onClick = { bookmarked = !bookmarked }
+                    onClick = {
+                        val loggedIn = AuthRepository.isLoggedIn() || ModSettings.tiktokSessionId.isNotBlank()
+                        if (!loggedIn) { Toast.makeText(context, "Войдите в аккаунт, чтобы добавить в избранное", Toast.LENGTH_SHORT).show() }
+                        else bookmarked = !bookmarked
+                    }
                 )
                 ActionButton(
                     icon = Icons.Filled.Fullscreen,
@@ -258,7 +267,11 @@ fun VideoPage(
                     icon = Icons.Filled.Repeat,
                     label = if (reposted) "Репостнуто" else "Репост",
                     tint = if (reposted) MaterialTheme.colorScheme.primaryContainer else Color.White,
-                    onClick = { reposted = !reposted }
+                    onClick = {
+                        val loggedIn = AuthRepository.isLoggedIn() || ModSettings.tiktokSessionId.isNotBlank()
+                        if (!loggedIn) { Toast.makeText(context, "Войдите в аккаунт, чтобы сделать репост", Toast.LENGTH_SHORT).show() }
+                        else reposted = !reposted
+                    }
                 )
                 ActionButton(
                     icon = Icons.Filled.Download,
