@@ -41,9 +41,19 @@ import com.example.soontok.data.ModSettings
 
 @Composable
 fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}, onOpenAuth: () -> Unit = {}) {
-    val loggedIn = AuthRepository.isLoggedIn()
-    val displayName = if (loggedIn) (AuthRepository.username ?: AuthRepository.userEmail ?: "Аккаунт") else "Войдите в аккаунт"
-    val username = if (loggedIn) (AuthRepository.userEmail ?: "") else "Чтобы публиковать видео и комментировать"
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tiktokLoggedIn = ModSettings.tiktokSessionId.isNotBlank()
+    val loggedIn = AuthRepository.isLoggedIn() || tiktokLoggedIn
+    val displayName = when {
+        AuthRepository.isLoggedIn() -> (AuthRepository.username ?: AuthRepository.userEmail ?: "Аккаунт")
+        tiktokLoggedIn -> (ModSettings.tiktokUsername.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "TikTok аккаунт")
+        else -> "Войдите в аккаунт"
+    }
+    val username = when {
+        AuthRepository.isLoggedIn() -> (AuthRepository.userEmail ?: "")
+        tiktokLoggedIn -> "Вход через TikTok выполнен"
+        else -> "Чтобы публиковать видео и комментировать"
+    }
     val avatar = "https://i.pravatar.cc/150?img=3"
     val videos = emptyList<com.example.soontok.model.Video>()
 
@@ -115,7 +125,11 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
             Button(onClick = { if (loggedIn) onOpenSettings() else onOpenAuth() }, modifier = Modifier.weight(1f)) {
                 Text(if (loggedIn) "Редактировать" else "Войти")
             }
-            OutlinedButton(onClick = { if (loggedIn) AuthRepository.signOut() else onOpenAuth() }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = {
+                if (AuthRepository.isLoggedIn()) AuthRepository.signOut()
+                else if (tiktokLoggedIn) ModSettings.saveTikTokSession(context, "")
+                else onOpenAuth()
+            }, modifier = Modifier.weight(1f)) {
                 Text(if (loggedIn) "Выйти" else "Регистрация")
             }
         }

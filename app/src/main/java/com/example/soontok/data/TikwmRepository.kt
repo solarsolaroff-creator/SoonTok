@@ -29,25 +29,27 @@ object TikwmRepository {
     private val rapidApiHost get() = BuildConfig.RAPIDAPI_HOST.trim()
 
     suspend fun fetchFeed(region: String = "US", count: Int = 10): List<Video> = withContext(Dispatchers.IO) {
-        val rapid = if (rapidApiKey.isNotBlank() && rapidApiHost.isNotBlank()) {
-            runCatching { fetchFeedFromRapidApi(region, count) }.getOrNull()?.takeIf { it.isNotEmpty() }
-        } else null
-        if (rapid != null) return@withContext rapid
+        val out = linkedMapOf<String, Video>()
+        fun addAll(items: List<Video>) { items.forEach { if (it.id.isNotBlank()) out[it.id] = it } }
 
-        val pb = if (ModSettings.usePocketBase) {
-            runCatching { PocketBaseRepository.fetchFeed(count) }.getOrNull()?.takeIf { it.isNotEmpty() }
-        } else null
-        if (pb != null) return@withContext pb
+        if (rapidApiKey.isNotBlank() && rapidApiHost.isNotBlank()) {
+            addAll(runCatching { fetchFeedFromRapidApi(region, count) }.getOrDefault(emptyList()))
+        }
+        if (ModSettings.usePocketBase) {
+            addAll(runCatching { PocketBaseRepository.fetchFeed(count) }.getOrDefault(emptyList()))
+        }
+        if (ModSettings.useBackend && backendUrl.isNotBlank()) {
+            addAll(runCatching { fetchFeedFromBackend(region, count) }.getOrDefault(emptyList()))
+        }
 
-        val main = if (ModSettings.useBackend) {
-            runCatching { fetchFeedFromBackend(region, count) }.getOrNull()?.takeIf { it.isNotEmpty() }
-        } else null
-        if (main != null) return@withContext main
+        // TikWM is main public source; try selected region, then US, then no-region fallback
+        val tikwm = runCatching { fetchFeedFromTikwm(region, count) }.getOrDefault(emptyList())
+        addAll(tikwm)
+        if (out.isEmpty() && region != "US") addAll(runCatching { fetchFeedFromTikwm("US", count) }.getOrDefault(emptyList()))
+        if (out.isEmpty()) addAll(runCatching { fetchFeedFromTikwmTrending(count) }.getOrDefault(emptyList()))
 
-        val tikwm = runCatching { fetchFeedFromTikwm(region, count) }.getOrNull()?.takeIf { it.isNotEmpty() }
-        if (tikwm != null) return@withContext tikwm
-
-        runCatching { SupabaseRepository.fetchFeed(count) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: emptyList()
+        if (out.isEmpty()) addAll(runCatching { SupabaseRepository.fetchFeed(count) }.getOrDefault(emptyList()))
+        out.values.toList()
     }
 
     suspend fun searchVideos(query: String, cursor: Int = 0, count: Int = 10): List<Video> = withContext(Dispatchers.IO) {
@@ -95,6 +97,21 @@ object TikwmRepository {
         if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
         val json = postJson("https://www.tikwm.com/api/feed/list", body.build())
         return parseFeed(json)
+    }
+
+    private fun fetchFeedFromTikwmTrending(count: Int): List<Video> {
+        // Fallback: try common regions to ensure feed is not empty
+        val regions = listOf("US", "KZ", "GB", "DE", "FR")
+        for (r in regions) {
+            val items = runCatching {
+                val body = FormBody.Builder().add("region", r).add("count", count.toString())
+                if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
+                val json = postJson("https://www.tikwm.com/api/feed/list", body.build())
+                parseFeed(json)
+            }.getOrDefault(emptyList())
+            if (items.isNotEmpty()) return items
+        }
+        return emptyList()
     }
 
     private fun searchFromBackend(query: String, cursor: Int, count: Int): List<Video> {
