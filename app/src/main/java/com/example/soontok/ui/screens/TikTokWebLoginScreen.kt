@@ -93,33 +93,13 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                         settings.mediaPlaybackRequiresUserGesture = false
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.setSupportMultipleWindows(true)
+                        settings.setSupportMultipleWindows(false)
                         settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webChromeClient = object : WebChromeClient() {
                             override fun onReceivedTitle(view: WebView?, t: String?) { if (!t.isNullOrBlank()) title = t }
                             override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress; loading = newProgress < 100 }
-                            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                val popup = WebView(view!!.context)
-                                popup.settings.javaScriptEnabled = true
-                                popup.settings.domStorageEnabled = true
-                                popup.settings.userAgentString = settings.userAgentString
-                                popup.webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
-                                        val u = request?.url?.toString().orEmpty()
-                                        if (u.startsWith("http")) {
-                                            view.loadUrl(u)
-                                            return true
-                                        }
-                                        return true
-                                    }
-                                }
-                                transport.webView = popup
-                                resultMsg.sendToTarget()
-                                return true
-                            }
                         }
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
@@ -127,9 +107,17 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                                 super.onPageFinished(view, url)
                                 loading = false
                                 CookieManager.getInstance().flush()
+                                // заставляем window.open работать в этом же WebView
+                                view?.evaluateJavascript("""
+                                    (function(){
+                                      if(window.__stPatched) return; window.__stPatched=true;
+                                      window.open = function(u){ if(u) location.href=u; return window; };
+                                    })();
+                                """.trimIndent(), null)
                                 tryCaptureSession()
                                 // иногда сессия появляется чуть позже
                                 view?.postDelayed({ tryCaptureSession() }, 1500)
+                                view?.postDelayed({ tryCaptureSession() }, 3500)
                             }
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                 val u = request?.url?.toString().orEmpty()
