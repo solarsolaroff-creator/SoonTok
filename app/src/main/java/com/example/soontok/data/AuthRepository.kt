@@ -115,6 +115,29 @@ object AuthRepository {
         persist()
     }
 
+    fun signOut() = logout()
+
+    suspend fun signInWithTikTokCode(code: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!backendConfigured()) error("Для входа через TikTok нужен настроенный бэкенд (SOONTOK_BACKEND_URL).")
+            val body = JSONObject().put("code", code).put("redirect_uri", BuildConfig.TIKTOK_REDIRECT_URI)
+                .toString().toRequestBody(jsonType)
+            val b = Request.Builder().url("$backendBase/v1/auth/tiktok").post(body).header("Content-Type", "application/json")
+            if (backendKey.isNotBlank()) b.header("X-API-Key", backendKey)
+            client.newCall(b.build()).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error(parseError(raw))
+                val json = JSONObject(raw)
+                accessToken = json.optString("token").takeIf { it.isNotBlank() }
+                val user = json.optJSONObject("user")
+                userId = user?.optString("id")
+                userEmail = user?.optString("email")
+                username = user?.optString("username")
+            }
+            persist()
+        }
+    }
+
     suspend fun updateProfile(newUsername: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             if (backendConfigured()) {

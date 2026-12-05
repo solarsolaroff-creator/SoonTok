@@ -22,7 +22,7 @@ object TikTokSessionRepository {
             if (sid.isBlank()) error("sessionid пустой")
 
             // 1) Try TikTok web account info
-            runCatching {
+            val p1 = runCatching {
                 val req = Request.Builder()
                     .url("https://www.tiktok.com/passport/web/account/info/?aid=1459&app_language=en&app_name=tiktok_web&browser_language=en-US&browser_name=Mozilla&browser_online=true&browser_platform=Win32&browser_version=5.0")
                     .get()
@@ -38,13 +38,14 @@ object TikTokSessionRepository {
                         val username = data.optString("username").ifBlank { data.optString("screen_name") }.ifBlank { data.optString("unique_id") }
                         val avatar = data.optString("avatar_url").ifBlank { data.optString("avatar") }.ifBlank { data.optString("avatar_larger") }.ifBlank { data.optString("avatar_thumb") }
                         val nickname = data.optString("nickname").ifBlank { username }
-                        if (username.isNotBlank() || avatar.isNotBlank()) return@runCatching TikTokProfile(username, avatar, nickname)
-                    }
+                        if (username.isNotBlank() || avatar.isNotBlank()) TikTokProfile(username, avatar, nickname) else null
+                    } else null
                 }
-            }.getOrNull()?.let { return@runCatching it }
+            }.getOrNull()
+            if (p1 != null) return@runCatching p1
 
             // 2) Try TikTok web api user detail
-            runCatching {
+            val p2 = runCatching {
                 val req = Request.Builder()
                     .url("https://www.tiktok.com/api/user/detail/self/?aid=1988&app_language=en&app_name=tiktok_web&browser_language=en-US&browser_name=Mozilla&browser_online=true&browser_platform=Win32&browser_version=5.0&channel=tiktok_web&cookie_enabled=true&device_platform=web_pc&focus_state=true&from_page=user&history_len=1&is_fullscreen=false&is_page_visible=true&os=windows&priority_region=&referer=&region=US&screen_height=1080&screen_width=1920&tz_name=UTC&webcast_language=en")
                     .get()
@@ -62,10 +63,11 @@ object TikTokSessionRepository {
                         val username = user.optString("uniqueId").ifBlank { user.optString("username") }
                         val nickname = user.optString("nickname").ifBlank { username }
                         val avatar = user.optString("avatarLarger").ifBlank { user.optString("avatarMedium") }.ifBlank { user.optString("avatarThumb") }
-                        if (username.isNotBlank() || avatar.isNotBlank()) return@runCatching TikTokProfile(username, avatar, nickname)
-                    }
+                        if (username.isNotBlank() || avatar.isNotBlank()) TikTokProfile(username, avatar, nickname) else null
+                    } else null
                 }
-            }.getOrNull()?.let { return@runCatching it }
+            }.getOrNull()
+            if (p2 != null) return@runCatching p2
 
             // 3) Session may still be valid but profile endpoints blocked — save session anyway
             TikTokProfile(username = "", avatarUrl = "", nickname = "")
