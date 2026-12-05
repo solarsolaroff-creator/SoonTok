@@ -53,7 +53,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         error = null
         feedPage = 0
         runCatching { loadBatch(0) }
-            .onSuccess { videos = it.distinctBy { v -> v.id }; feedPage = 1; if (videos.isEmpty()) error = "Нет видео" }
+            .onSuccess { videos = it.distinctBy { v -> v.id }; feedPage = 1; if (videos.isEmpty()) error = "Видео не загрузились. Проверь интернет/VPN и попробуй снова." }
             .onFailure { videos = emptyList(); error = it.message ?: "Ошибка загрузки" }
         loading = false
     }
@@ -92,7 +92,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             else -> Text(
                 text = error ?: "Нет видео",
                 color = Color.White,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier.align(Alignment.Center).padding(24.dp)
             )
         }
 

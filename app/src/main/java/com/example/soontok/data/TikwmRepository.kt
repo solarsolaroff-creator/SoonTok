@@ -58,25 +58,12 @@ object TikwmRepository {
     }
 
     suspend fun fetchComments(videoUrl: String, cursor: Int = 0, count: Int = 20): List<Comment> = withContext(Dispatchers.IO) {
-        runCatching { commentsFromBackend(videoUrl, cursor, count) }.getOrElse {
-            commentsFromTikwm(videoUrl, cursor, count)
-        }
+        runCatching { commentsFromTikwm(videoUrl, cursor, count) }.getOrDefault(emptyList())
     }
 
     suspend fun postComment(videoUrl: String, videoId: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "$backendUrl/v1/comments"
-            val body = org.json.JSONObject().put("url", videoUrl).put("video_id", videoId).put("text", text)
-                .toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder().url(url).post(body).header("Content-Type", "application/json")
-            if (backendKey.isNotBlank()) req.header("X-API-Key", backendKey)
-            val token = AuthRepository.accessToken
-            if (!token.isNullOrBlank()) req.header("Authorization", "Bearer $token")
-            client.newCall(req.build()).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error(raw.ifBlank { "HTTP ${resp.code}" })
-            }
-        }
+        // Backend removed: keep comment locally in UI only.
+        Result.success(Unit)
     }
 
     private fun fetchFeedFromBackend(region: String, count: Int): List<Video> {
