@@ -32,36 +32,26 @@ object TikwmRepository {
         val out = linkedMapOf<String, Video>()
         fun addAll(items: List<Video>) { items.forEach { if (it.id.isNotBlank()) out[it.id] = it } }
 
+        // Без нашего бэкенда: используем публичные источники (TikWM и др.)
         if (rapidApiKey.isNotBlank() && rapidApiHost.isNotBlank()) {
             addAll(runCatching { fetchFeedFromRapidApi(region, count) }.getOrDefault(emptyList()))
         }
-        if (ModSettings.usePocketBase) {
-            addAll(runCatching { PocketBaseRepository.fetchFeed(count) }.getOrDefault(emptyList()))
-        }
-        if (ModSettings.useBackend && backendUrl.isNotBlank()) {
-            addAll(runCatching { fetchFeedFromBackend(region, count) }.getOrDefault(emptyList()))
-        }
 
-        // TikWM is main public source; try selected region, then US, then no-region fallback
-        val tikwm = runCatching { fetchFeedFromTikwm(region, count) }.getOrDefault(emptyList())
-        addAll(tikwm)
-        if (out.isEmpty() && region != "US") addAll(runCatching { fetchFeedFromTikwm("US", count) }.getOrDefault(emptyList()))
+        val regions = listOf(region, "US", "KZ", "DE", "FR", "GB", "BR", "JP", "KR", "TR", "ES", "IT", "PL", "UA", "AE", "BY").distinct()
+        for (r in regions) {
+            addAll(runCatching { fetchFeedFromTikwm(r, count) }.getOrDefault(emptyList()))
+            if (out.size >= count) break
+        }
         if (out.isEmpty()) addAll(runCatching { fetchFeedFromTikwmTrending(count) }.getOrDefault(emptyList()))
-
-        if (out.isEmpty()) addAll(runCatching { SupabaseRepository.fetchFeed(count) }.getOrDefault(emptyList()))
         out.values.toList()
     }
 
     suspend fun searchVideos(query: String, cursor: Int = 0, count: Int = 10): List<Video> = withContext(Dispatchers.IO) {
-        runCatching { searchFromBackend(query, cursor, count) }.getOrElse {
-            searchFromTikwm(query, cursor, count)
-        }
+        runCatching { searchFromTikwm(query, cursor, count) }.getOrDefault(emptyList())
     }
 
     suspend fun searchUsers(query: String, cursor: Int = 0, count: Int = 20): List<User> = withContext(Dispatchers.IO) {
-        runCatching { searchUsersFromBackend(query, cursor, count) }.getOrElse {
-            runCatching { searchUsersFromTikwm(query, cursor, count) }.getOrDefault(emptyList())
-        }
+        runCatching { searchUsersFromTikwm(query, cursor, count) }.getOrDefault(emptyList())
     }
 
     suspend fun fetchComments(videoUrl: String, cursor: Int = 0, count: Int = 20): List<Comment> = withContext(Dispatchers.IO) {

@@ -54,7 +54,10 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
         tiktokLoggedIn -> "Вход через TikTok выполнен"
         else -> "Чтобы публиковать видео и комментировать"
     }
-    val avatar = "https://i.pravatar.cc/150?img=3"
+    val avatar = when {
+        tiktokLoggedIn && ModSettings.tiktokAvatarUrl.isNotBlank() -> ModSettings.tiktokAvatarUrl
+        else -> "https://i.pravatar.cc/150?img=3"
+    }
     val videos = emptyList<com.example.soontok.model.Video>()
 
     Column(

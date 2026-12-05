@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -108,10 +110,11 @@ fun DiscoverScreen(modifier: Modifier = Modifier) {
                     item { Text("Люди", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                     items(users, key = { "u_" + it.id + it.username }) { u ->
                         val verified = u.isVerified || ModSettings.isVisuallyVerified(u.id, u.username)
+                        val isFollowed = ModSettings.isFollowing(u.id, u.username)
                         Row(
                             modifier = Modifier.fillMaxWidth().combinedClickable(
                                 onClick = {},
-                                onLongClick = { ModSettings.toggleVisualVerified(context, u.id, u.username); android.widget.Toast.makeText(context, if (ModSettings.isVisuallyVerified(u.id, u.username)) "Визуальная галочка включена" else "Визуальная галочка выключена", android.widget.Toast.LENGTH_SHORT).show() }
+                                onLongClick = { ModSettings.toggleVisualVerified(context, u.id, u.username); Toast.makeText(context, if (ModSettings.isVisuallyVerified(u.id, u.username)) "Визуальная галочка включена" else "Визуальная галочка выключена", Toast.LENGTH_SHORT).show() }
                             ).padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -119,10 +122,21 @@ fun DiscoverScreen(modifier: Modifier = Modifier) {
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(u.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(u.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     if (verified) { Spacer(Modifier.width(4.dp)); Icon(Icons.Filled.CheckCircle, contentDescription = "Verified", tint = Color(0xFF1DA1F2), modifier = Modifier.size(18.dp)) }
                                 }
-                                Text(u.username, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(u.username, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = {
+                                val loggedIn = com.example.soontok.data.AuthRepository.isLoggedIn() || ModSettings.tiktokSessionId.isNotBlank()
+                                if (!loggedIn) {
+                                    Toast.makeText(context, "Войдите, чтобы подписываться", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    ModSettings.toggleFollow(context, u.id, u.username)
+                                }
+                            }) {
+                                Text(if (isFollowed) "Подписан" else "Подписаться")
                             }
                         }
                     }

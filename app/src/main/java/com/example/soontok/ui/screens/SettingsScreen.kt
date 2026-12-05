@@ -136,10 +136,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
                         scope.launch {
                             val res = TikTokSessionRepository.verifySession(sessionInput)
                             sessionChecking = false
-                            res.onSuccess { okMsg ->
-                                val username = Regex("@([A-Za-z0-9._]+)").find(okMsg)?.groupValues?.getOrNull(1).orEmpty()
-                                ModSettings.saveTikTokSession(context, sessionInput, username)
-                                msg = okMsg
+                            res.onSuccess { profile ->
+                                ModSettings.saveTikTokSession(context, sessionInput, profile.username, profile.avatarUrl)
+                                msg = if (profile.username.isNotBlank()) "OK: @${profile.username}" else "sessionid сохранён"
                             }.onFailure { msg = "Ошибка проверки: ${it.message}" }
                         }
                     }, enabled = !sessionChecking, modifier = Modifier.fillMaxWidth()) {

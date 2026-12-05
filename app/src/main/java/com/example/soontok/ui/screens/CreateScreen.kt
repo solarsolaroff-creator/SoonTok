@@ -80,8 +80,12 @@ fun CreateScreen() {
                 Text("Галерея")
             }
             OutlinedButton(onClick = {
-                val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
-                cameraLauncher.launch(intent)
+                runCatching {
+                    val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+                    cameraLauncher.launch(intent)
+                }.onFailure {
+                    status = "Камера недоступна: ${it.message}"
+                }
             }, modifier = Modifier.weight(1f)) {
                 Text("Камера")
             }

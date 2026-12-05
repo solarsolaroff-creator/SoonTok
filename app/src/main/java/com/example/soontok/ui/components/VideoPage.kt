@@ -165,6 +165,7 @@ fun VideoPage(
                     .padding(end = 12.dp, bottom = 8.dp)
             ) {
                 val authorVerified = video.author.isVerified || ModSettings.isVisuallyVerified(video.author.id, video.author.username)
+                val isFollowed = ModSettings.isFollowing(video.author.id, video.author.username)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.combinedClickable(
@@ -184,6 +185,23 @@ fun VideoPage(
                     if (authorVerified) {
                         Spacer(Modifier.width(4.dp))
                         Icon(Icons.Filled.CheckCircle, contentDescription = "Verified", tint = Color(0xFF1DA1F2), modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isFollowed) Color.White.copy(alpha = 0.2f) else Color(0xFFFF2D55),
+                        modifier = Modifier.clickable {
+                            val loggedIn = AuthRepository.isLoggedIn() || ModSettings.tiktokSessionId.isNotBlank()
+                            if (!loggedIn) Toast.makeText(context, "Войдите, чтобы подписываться", Toast.LENGTH_SHORT).show()
+                            else ModSettings.toggleFollow(context, video.author.id, video.author.username)
+                        }
+                    ) {
+                        Text(
+                            text = if (isFollowed) "Подписан" else "Подписаться",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
                 Text(

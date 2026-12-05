@@ -7,10 +7,12 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+data class TikTokProfile(val username: String = "", val avatarUrl: String = "", val nickname: String = "")
+
 object TikTokSessionRepository {
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
 
-    suspend fun verifySession(sessionId: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun verifySession(sessionId: String): Result<TikTokProfile> = withContext(Dispatchers.IO) {
         runCatching {
             val sid = sessionId.trim()
             if (sid.isBlank()) error("sessionid пустой")
@@ -25,14 +27,15 @@ object TikTokSessionRepository {
                 val raw = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) error("HTTP ${resp.code}")
                 val json = JSONObject(raw)
-                val data = json.optJSONObject("data")
-                val username = data?.optString("username")?.takeIf { it.isNotBlank() }
-                    ?: data?.optString("screen_name")?.takeIf { it.isNotBlank() }
-                if (username != null) return@runCatching "OK: @$username"
+                val data = json.optJSONObject("data") ?: JSONObject()
+                val username = data.optString("username").ifBlank { data.optString("screen_name") }.ifBlank { data.optString("unique_id") }
+                val avatar = data.optString("avatar_url").ifBlank { data.optString("avatar") }.ifBlank { data.optString("avatar_thumb") }
+                val nickname = data.optString("nickname").ifBlank { username }
+                if (username.isNotBlank() || avatar.isNotBlank() || data.length() > 0) {
+                    return@runCatching TikTokProfile(username = username, avatarUrl = avatar, nickname = nickname)
+                }
                 val msg = json.optString("message").ifBlank { json.optString("error") }
                 if (msg.isNotBlank()) error(msg)
-                // fallback: if we got data object, consider it valid
-                if (data != null && data.length() > 0) return@runCatching "sessionid принят (профиль не распознан)"
                 error("Не удалось подтвердить sessionid")
             }
         }

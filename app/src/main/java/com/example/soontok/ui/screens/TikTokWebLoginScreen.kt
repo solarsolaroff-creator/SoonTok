@@ -61,8 +61,10 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
         handled = true
         scope.launch {
             val res = TikTokSessionRepository.verifySession(sessionId)
-            val username = res.getOrNull()?.substringAfter("@")?.substringBefore(" ")?.trim().orEmpty()
-            ModSettings.saveTikTokSession(context, sessionId, username)
+            val profile = res.getOrNull()
+            val username = profile?.username.orEmpty()
+            val avatar = profile?.avatarUrl.orEmpty()
+            ModSettings.saveTikTokSession(context, sessionId, username, avatar)
             Toast.makeText(context, if (res.isSuccess) "TikTok аккаунт подключён" else "sessionid сохранён", Toast.LENGTH_SHORT).show()
             onDone()
         }
