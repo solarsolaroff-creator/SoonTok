@@ -52,21 +52,32 @@ fun TikTokWebLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     fun tryCaptureSession() {
         if (handled) return
         val cm = CookieManager.getInstance()
-        val cookies = (cm.getCookie("https://www.tiktok.com").orEmpty() + ";" + cm.getCookie("https://tiktok.com").orEmpty())
-        val sessionId = cookies.split(';').map { it.trim() }
-            .firstOrNull { it.startsWith("sessionid=") && it.substringAfter("sessionid=").isNotBlank() }
-            ?.substringAfter("sessionid=")
-            ?.trim()
-            .orEmpty()
-        if (sessionId.isBlank()) return
+        val cookies = listOf(
+            cm.getCookie("https://www.tiktok.com").orEmpty(),
+            cm.getCookie("https://tiktok.com").orEmpty(),
+            cm.getCookie(".tiktok.com").orEmpty(),
+            cm.getCookie("https://m.tiktok.com").orEmpty()
+        ).joinToString(";")
+        val map = cookies.split(';').mapNotNull {
+            val t = it.trim(); val i = t.indexOf('=');
+            if (i > 0) t.substring(0, i).trim() to t.substring(i + 1).trim() else null
+        }.toMap()
+        val sessionId = map["sessionid"]?.takeIf { it.isNotBlank() }
+            ?: map["sessionid_ss"]?.takeIf { it.isNotBlank() }
+            ?: return
         handled = true
         scope.launch {
             val res = TikTokSessionRepository.verifySession(sessionId)
             val profile = res.getOrNull()
             val username = profile?.username.orEmpty()
             val avatar = profile?.avatarUrl.orEmpty()
+            val nick = profile?.nickname.orEmpty()
             ModSettings.saveTikTokSession(context, sessionId, username, avatar)
-            Toast.makeText(context, if (res.isSuccess) "TikTok аккаунт подключён" else "sessionid сохранён", Toast.LENGTH_SHORT).show()
+            // сохраняем ник как username если username пустой
+            if (ModSettings.tiktokUsername.isBlank() && nick.isNotBlank()) {
+                ModSettings.saveTikTokSession(context, sessionId, nick, avatar)
+            }
+            Toast.makeText(context, if (username.isNotBlank()) "TikTok: @$username" else "TikTok сессия сохранена", Toast.LENGTH_SHORT).show()
             onDone()
         }
     }

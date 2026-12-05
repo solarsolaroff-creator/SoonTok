@@ -10,34 +10,65 @@ import java.util.concurrent.TimeUnit
 data class TikTokProfile(val username: String = "", val avatarUrl: String = "", val nickname: String = "")
 
 object TikTokSessionRepository {
-    private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder()
+        .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
 
     suspend fun verifySession(sessionId: String): Result<TikTokProfile> = withContext(Dispatchers.IO) {
         runCatching {
             val sid = sessionId.trim()
             if (sid.isBlank()) error("sessionid пустой")
-            val req = Request.Builder()
-                .url("https://www.tiktok.com/passport/web/account/info/?aid=1459&app_language=en&app_name=tiktok_web&browser_language=en-US&browser_name=Mozilla&browser_online=true&browser_platform=Win32&browser_version=5.0")
-                .get()
-                .header("Cookie", "sessionid=$sid; sessionid_ss=$sid")
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .header("Referer", "https://www.tiktok.com/")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                val json = JSONObject(raw)
-                val data = json.optJSONObject("data") ?: JSONObject()
-                val username = data.optString("username").ifBlank { data.optString("screen_name") }.ifBlank { data.optString("unique_id") }
-                val avatar = data.optString("avatar_url").ifBlank { data.optString("avatar") }.ifBlank { data.optString("avatar_thumb") }
-                val nickname = data.optString("nickname").ifBlank { username }
-                if (username.isNotBlank() || avatar.isNotBlank() || data.length() > 0) {
-                    return@runCatching TikTokProfile(username = username, avatarUrl = avatar, nickname = nickname)
+
+            // 1) Try TikTok web account info
+            runCatching {
+                val req = Request.Builder()
+                    .url("https://www.tiktok.com/passport/web/account/info/?aid=1459&app_language=en&app_name=tiktok_web&browser_language=en-US&browser_name=Mozilla&browser_online=true&browser_platform=Win32&browser_version=5.0")
+                    .get()
+                    .header("Cookie", "sessionid=$sid; sessionid_ss=$sid")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+                    .header("Referer", "https://www.tiktok.com/")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful && raw.isNotBlank()) {
+                        val json = JSONObject(raw)
+                        val data = json.optJSONObject("data") ?: JSONObject()
+                        val username = data.optString("username").ifBlank { data.optString("screen_name") }.ifBlank { data.optString("unique_id") }
+                        val avatar = data.optString("avatar_url").ifBlank { data.optString("avatar") }.ifBlank { data.optString("avatar_larger") }.ifBlank { data.optString("avatar_thumb") }
+                        val nickname = data.optString("nickname").ifBlank { username }
+                        if (username.isNotBlank() || avatar.isNotBlank()) return@runCatching TikTokProfile(username, avatar, nickname)
+                    }
                 }
-                val msg = json.optString("message").ifBlank { json.optString("error") }
-                if (msg.isNotBlank()) error(msg)
-                error("Не удалось подтвердить sessionid")
-            }
+            }.getOrNull()?.let { return@runCatching it }
+
+            // 2) Try TikTok web api user detail
+            runCatching {
+                val req = Request.Builder()
+                    .url("https://www.tiktok.com/api/user/detail/self/?aid=1988&app_language=en&app_name=tiktok_web&browser_language=en-US&browser_name=Mozilla&browser_online=true&browser_platform=Win32&browser_version=5.0&channel=tiktok_web&cookie_enabled=true&device_platform=web_pc&focus_state=true&from_page=user&history_len=1&is_fullscreen=false&is_page_visible=true&os=windows&priority_region=&referer=&region=US&screen_height=1080&screen_width=1920&tz_name=UTC&webcast_language=en")
+                    .get()
+                    .header("Cookie", "sessionid=$sid; sessionid_ss=$sid; tt_webid_v2=0")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+                    .header("Referer", "https://www.tiktok.com/")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful && raw.isNotBlank()) {
+                        val json = JSONObject(raw)
+                        val user = json.optJSONObject("userInfo")?.optJSONObject("user")
+                            ?: json.optJSONObject("data")?.optJSONObject("user")
+                            ?: JSONObject()
+                        val username = user.optString("uniqueId").ifBlank { user.optString("username") }
+                        val nickname = user.optString("nickname").ifBlank { username }
+                        val avatar = user.optString("avatarLarger").ifBlank { user.optString("avatarMedium") }.ifBlank { user.optString("avatarThumb") }
+                        if (username.isNotBlank() || avatar.isNotBlank()) return@runCatching TikTokProfile(username, avatar, nickname)
+                    }
+                }
+            }.getOrNull()?.let { return@runCatching it }
+
+            // 3) Session may still be valid but profile endpoints blocked — save session anyway
+            TikTokProfile(username = "", avatarUrl = "", nickname = "")
         }
     }
 }
