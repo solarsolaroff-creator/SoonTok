@@ -75,8 +75,16 @@ object TikwmRepository {
                 parseFeed(json)
             }.getOrDefault(emptyList())
             if (items.isNotEmpty()) return@withContext items
+
+            val items2 = runCatching {
+                val body = FormBody.Builder().add("unique_id", "@$uid").add("count", count.toString()).add("cursor", cursor)
+                if (tikwmKey.isNotBlank()) body.add("key", tikwmKey)
+                val json = postJson("$base/user/posts", body.build())
+                parseFeed(json)
+            }.getOrDefault(emptyList())
+            if (items2.isNotEmpty()) return@withContext items2
         }
-        // fallback: иногда user/posts не отдаёт, пробуем поиск по username
+        // fallback: поиск по username
         runCatching { searchFromTikwm(uid, 0, count).filter { it.author.username.removePrefix("@").equals(uid, true) } }.getOrDefault(emptyList())
     }
 
