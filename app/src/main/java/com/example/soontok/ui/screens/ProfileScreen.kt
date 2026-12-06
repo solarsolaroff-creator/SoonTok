@@ -50,6 +50,7 @@ import com.example.soontok.data.AuthRepository
 import com.example.soontok.data.MockData
 import com.example.soontok.data.ModSettings
 import com.example.soontok.data.TikwmRepository
+import com.example.soontok.data.TikTokSessionRepository
 import com.example.soontok.data.LocalVideosRepository
 
 @OptIn(ExperimentalFoundationApi::class)
