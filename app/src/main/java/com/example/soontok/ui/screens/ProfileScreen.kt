@@ -1,6 +1,8 @@
 package com.example.soontok.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +70,8 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
     }
     var videos by remember { mutableStateOf<List<com.example.soontok.model.Video>>(emptyList()) }
     var videosLoading by remember { mutableStateOf(false) }
-    LaunchedEffect(ModSettings.tiktokUsername, tiktokLoggedIn) {
+    var refreshTick by remember { mutableStateOf(0) }
+    LaunchedEffect(ModSettings.tiktokUsername, tiktokLoggedIn, refreshTick) {
         val local = runCatching { LocalVideosRepository.myVideos(context) }.getOrDefault(emptyList())
         val u = ModSettings.tiktokUsername.trim()
         if (tiktokLoggedIn && u.isNotBlank()) {
