@@ -174,7 +174,11 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
         if (videosLoading) {
             Text("Загрузка видео...", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (videos.isEmpty()) {
-            val hint = if (tiktokLoggedIn && ModSettings.tiktokUsername.isBlank()) "Сессия TikTok сохранена, но имя пользователя не определилось. Войди через Web ещё раз." else "Видео пока нет"
+            val hint = when {
+                tiktokLoggedIn && ModSettings.tiktokUsername.isBlank() -> "Сессия TikTok сохранена, но имя пользователя не определилось. Укажи @username в Настройки → TikTok sessionid."
+                tiktokLoggedIn && ModSettings.tiktokUsername.isNotBlank() -> "Видео профиля не загрузились для @${ModSettings.tiktokUsername}. Проверь интернет/VPN или попробуй позже."
+                else -> "Видео пока нет"
+            }
             Text(hint, modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyVerticalGrid(

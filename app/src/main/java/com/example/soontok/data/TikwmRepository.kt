@@ -76,7 +76,8 @@ object TikwmRepository {
             }.getOrDefault(emptyList())
             if (items.isNotEmpty()) return@withContext items
         }
-        emptyList()
+        // fallback: иногда user/posts не отдаёт, пробуем поиск по username
+        runCatching { searchFromTikwm(uid, 0, count).filter { it.author.username.removePrefix("@").equals(uid, true) } }.getOrDefault(emptyList())
     }
 
     suspend fun fetchComments(videoUrl: String, cursor: Int = 0, count: Int = 20): List<Comment> = withContext(Dispatchers.IO) {
