@@ -52,6 +52,21 @@ object LocalVideosRepository {
         }
     }
 
+    fun delete(context: Context, id: String) {
+        val arr = read(context)
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("id") == id) {
+                val path = o.optString("path")
+                if (path.isNotBlank()) runCatching { File(path).delete() }
+                continue
+            }
+            out.put(o)
+        }
+        meta(context).writeText(out.toString())
+    }
+
     private fun read(context: Context): JSONArray {
         val f = meta(context)
         if (!f.exists()) return JSONArray()

@@ -46,6 +46,7 @@ import com.example.soontok.data.ModSettings
 import com.example.soontok.data.TikwmRepository
 import com.example.soontok.data.LocalVideosRepository
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}, onOpenAuth: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -176,13 +177,27 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
                         .fillMaxWidth()
                         .aspectRatio(0.75f)
                         .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                if (video.id.startsWith("local_")) {
+                                    LocalVideosRepository.delete(context, video.id)
+                                    refreshTick++
+                                    android.widget.Toast.makeText(context, "Локальное видео удалено", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
                 ) {
                     AsyncImage(
-                        model = video.coverUrl,
-                        contentDescription = null,
+                        model = video.coverUrl.ifBlank { video.videoUrl },
+                        contentDescription = video.description,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (video.id.startsWith("local_")) {
+                        Text("Моё", modifier = Modifier.align(Alignment.TopStart).padding(4.dp), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

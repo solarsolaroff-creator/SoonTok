@@ -16,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.soontok.data.ModSettings
 import com.example.soontok.data.TikTokSessionRepository
@@ -39,6 +41,7 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var progress by remember { mutableIntStateOf(0) }
     var handled by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Войди в TikTok. После входа сессия сохранится автоматически.") }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     fun tryCaptureSession() {
@@ -47,7 +50,8 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
         val cookies = listOf(
             cm.getCookie("https://www.tiktok.com").orEmpty(),
             cm.getCookie("https://m.tiktok.com").orEmpty(),
-            cm.getCookie("https://www.tiktok.com/login").orEmpty()
+            cm.getCookie("https://www.tiktok.com/login").orEmpty(),
+            cm.getCookie(".tiktok.com").orEmpty()
         ).joinToString(";")
         val map = cookies.split(';').mapNotNull {
             val t = it.trim(); val i = t.indexOf('=');
@@ -57,14 +61,16 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
             ?: map["sessionid_ss"]?.takeIf { it.isNotBlank() }
             ?: return
         handled = true
+        status = "Сессия найдена, проверяю профиль..."
         scope.launch {
             val res = TikTokSessionRepository.verifySession(sessionId)
             val profile = res.getOrNull()
-            val username = profile?.username.orEmpty()
+            val username = profile?.username?.ifBlank { profile.nickname }.orEmpty()
             val avatar = profile?.avatarUrl.orEmpty()
-            val nick = profile?.nickname.orEmpty()
-            ModSettings.saveTikTokSession(context, sessionId, username.ifBlank { nick }, avatar)
-            Toast.makeText(context, if (username.isNotBlank()) "TikTok: @$username" else "TikTok сессия сохранена", Toast.LENGTH_SHORT).show()
+            ModSettings.saveTikTokSession(context, sessionId, username, avatar)
+            val msg = if (username.isNotBlank()) "TikTok: @$username" else "TikTok сессия сохранена"
+            status = msg
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             onDone()
         }
     }
@@ -78,6 +84,7 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
             if (progress in 1..99) {
                 LinearProgressIndicator(progress = { (progress / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             }
+            Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
                     val cm = CookieManager.getInstance()
@@ -94,6 +101,7 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
+                            if (url?.contains("/login") == false) status = "Вход выполнен? Проверяю сессию..."
                             tryCaptureSession()
                         }
                     }

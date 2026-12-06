@@ -99,8 +99,12 @@ fun CreateScreen() {
             val uri = videoUri ?: run { status = "Сначала выберите или запишите видео"; return@Button }
             loading = true; status = "Публикую..."
             scope.launch {
-                status = publishVideo(context, uri, title, description)
+                val res = publishVideo(context, uri, title, description)
+                status = res
                 loading = false
+                if (res.startsWith("Опубликовано") || res.startsWith("Сохранено")) {
+                    title = ""; description = ""; videoUri = null
+                }
             }
         }, enabled = !loading && loggedIn, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "Публикация..." else "Опубликовать")

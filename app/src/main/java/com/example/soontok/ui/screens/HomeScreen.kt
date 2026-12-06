@@ -1,13 +1,17 @@
 package com.example.soontok.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import com.example.soontok.ui.components.M3Loading
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +55,8 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         return runCatching { TikwmRepository.searchVideos(q, cursor = page * 10, count = 20) }.getOrDefault(emptyList())
     }
 
-    LaunchedEffect(ModSettings.region) {
+    var reloadTick by remember { mutableStateOf(0) }
+    LaunchedEffect(ModSettings.region, reloadTick) {
         loading = true
         error = null
         feedPage = 0
@@ -60,11 +65,11 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             .onSuccess {
                 videos = (local + it).distinctBy { v -> v.id }
                 feedPage = 1
-                if (videos.isEmpty()) error = "Видео не загрузились. Проверь интернет/VPN и попробуй снова."
+                if (videos.isEmpty()) error = "Видео не загрузились. Проверь интернет/VPN и нажми «Повторить»."
             }
             .onFailure {
                 videos = local
-                if (videos.isEmpty()) error = it.message ?: "Ошибка загрузки"
+                if (videos.isEmpty()) error = (it.message ?: "Ошибка загрузки") + "\nПроверь интернет/VPN и нажми «Повторить»."
             }
         loading = false
     }
@@ -100,11 +105,14 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     isActive = pagerState.settledPage == page
                 )
             }
-            else -> Text(
-                text = error ?: "Нет видео",
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp)
-            )
+            else -> androidx.compose.foundation.layout.Column(
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(text = error ?: "Нет видео", color = Color.White)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                Button(onClick = { reloadTick++ }) { Text("Повторить") }
+            }
         }
 
         val logoUrl = if (ModSettings.logoMode == "custom" && ModSettings.customLogoUrl.isNotBlank()) {
