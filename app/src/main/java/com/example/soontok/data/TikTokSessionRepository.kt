@@ -69,7 +69,30 @@ object TikTokSessionRepository {
             }.getOrNull()
             if (p2 != null) return@runCatching p2
 
-            // 3) Session may still be valid but profile endpoints blocked — save session anyway
+            // 3) Try mobile API
+            val p3 = runCatching {
+                val req = Request.Builder()
+                    .url("https://api16-normal-c-useast1a.tiktokv.com/aweme/v1/user/profile/self/?aid=1233")
+                    .get()
+                    .header("Cookie", "sessionid=$sid; sessionid_ss=$sid")
+                    .header("User-Agent", "com.zhiliaoapp.musically/0_0.0.0 (Linux; U; Android 13; en_US; Pixel 7; Build/TP1A.220624.014;tt-ok/3.12.13.1)")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful && raw.isNotBlank()) {
+                        val json = JSONObject(raw)
+                        val user = json.optJSONObject("user") ?: JSONObject()
+                        val username = user.optString("unique_id").ifBlank { user.optString("short_id") }
+                        val nickname = user.optString("nickname").ifBlank { username }
+                        val avatar = user.optJSONObject("avatar_larger")?.optJSONArray("url_list")?.optString(0).orEmpty()
+                            .ifBlank { user.optJSONObject("avatar_medium")?.optJSONArray("url_list")?.optString(0).orEmpty() }
+                        if (username.isNotBlank() || nickname.isNotBlank()) TikTokProfile(username, avatar, nickname) else null
+                    } else null
+                }
+            }.getOrNull()
+            if (p3 != null) return@runCatching p3
+
+            // 4) Session may still be valid but profile endpoints blocked — save session anyway
             TikTokProfile(username = "", avatarUrl = "", nickname = "")
         }
     }

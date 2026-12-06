@@ -73,7 +73,16 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
     var refreshTick by remember { mutableStateOf(0) }
     LaunchedEffect(ModSettings.tiktokUsername, tiktokLoggedIn, refreshTick) {
         val local = runCatching { LocalVideosRepository.myVideos(context) }.getOrDefault(emptyList())
-        val u = ModSettings.tiktokUsername.trim()
+        var u = ModSettings.tiktokUsername.trim()
+        if (tiktokLoggedIn && u.isBlank() && ModSettings.tiktokSessionId.isNotBlank()) {
+            // попробуем подтянуть username по сохранённой сессии
+            val profile = runCatching { TikTokSessionRepository.verifySession(ModSettings.tiktokSessionId).getOrNull() }.getOrNull()
+            if (profile != null && (profile.username.isNotBlank() || profile.nickname.isNotBlank())) {
+                val name = profile.username.ifBlank { profile.nickname }
+                ModSettings.saveTikTokSession(context, ModSettings.tiktokSessionId, name, profile.avatarUrl)
+                u = name
+            }
+        }
         if (tiktokLoggedIn && u.isNotBlank()) {
             videosLoading = true
             val remote = runCatching { TikwmRepository.fetchUserVideos(u) }.getOrDefault(emptyList())
@@ -165,7 +174,8 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
         if (videosLoading) {
             Text("Загрузка видео...", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (videos.isEmpty()) {
-            Text("Видео пока нет", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val hint = if (tiktokLoggedIn && ModSettings.tiktokUsername.isBlank()) "Сессия TikTok сохранена, но имя пользователя не определилось. Войди через Web ещё раз." else "Видео пока нет"
+            Text(hint, modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
