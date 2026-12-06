@@ -48,6 +48,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
     var showSessionDialog by remember { mutableStateOf(false) }
     var newPassword by remember { mutableStateOf("") }
     var sessionInput by remember { mutableStateOf(ModSettings.tiktokSessionId) }
+    var sessionUsernameInput by remember { mutableStateOf(ModSettings.tiktokUsername) }
     var sessionChecking by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -91,7 +92,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
                 NavRow(accountTitle, "Email, username, телефон") { onOpenAuth() }
             }
             item { NavRow("Смена пароля", "Изменить пароль аккаунта") { if (AuthRepository.isLoggedIn()) showPasswordDialog = true else onOpenAuth() } }
-            item { NavRow("TikTok sessionid (неофициально)", when { ModSettings.tiktokSessionId.isBlank() -> "Вставить cookie sessionid"; ModSettings.tiktokUsername.isNotBlank() -> "Подключён: @${ModSettings.tiktokUsername}"; else -> "sessionid сохранён" }) { sessionInput = ModSettings.tiktokSessionId; showSessionDialog = true } }
+            item { NavRow("TikTok sessionid (неофициально)", when { ModSettings.tiktokSessionId.isBlank() -> "Вставить cookie sessionid"; ModSettings.tiktokUsername.isNotBlank() -> "Подключён: @${ModSettings.tiktokUsername}"; else -> "sessionid сохранён" }) { sessionInput = ModSettings.tiktokSessionId; sessionUsernameInput = ModSettings.tiktokUsername; showSessionDialog = true } }
             item { NavRow("Регион контента", "Текущий: ${ModSettings.region}") { onOpenRegion() } }
             item { NavRow("Конфиденциальность", "Приватность аккаунта и контента") { onOpenDetail("privacy") } }
             item { NavRow("Безопасность и вход", "Устройства и активность") { onOpenDetail("security") } }
@@ -132,15 +133,23 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
                     Spacer(Modifier.padding(top = 8.dp))
                     OutlinedTextField(sessionInput, { sessionInput = it }, label = { Text("sessionid") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.padding(top = 8.dp))
+                    OutlinedTextField(sessionUsernameInput, { sessionUsernameInput = it }, label = { Text("Username TikTok (если не определился)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.padding(top = 8.dp))
                     OutlinedButton(onClick = {
                         sessionChecking = true
                         scope.launch {
                             val res = TikTokSessionRepository.verifySession(sessionInput)
                             sessionChecking = false
                             res.onSuccess { profile ->
-                                ModSettings.saveTikTokSession(context, sessionInput, profile.username, profile.avatarUrl)
-                                msg = if (profile.username.isNotBlank()) "OK: @${profile.username}" else "sessionid сохранён"
-                            }.onFailure { msg = "Ошибка проверки: ${it.message}" }
+                                val name = profile.username.ifBlank { sessionUsernameInput.trim().removePrefix("@") }
+                                ModSettings.saveTikTokSession(context, sessionInput, name, profile.avatarUrl)
+                                sessionUsernameInput = name
+                                msg = if (name.isNotBlank()) "OK: @$name" else "sessionid сохранён (username не найден — введи вручную)"
+                            }.onFailure {
+                                val name = sessionUsernameInput.trim().removePrefix("@")
+                                ModSettings.saveTikTokSession(context, sessionInput, name, ModSettings.tiktokAvatarUrl)
+                                msg = if (name.isNotBlank()) "Сессия сохранена для @$name" else "Ошибка проверки: ${it.message}"
+                            }
                         }
                     }, enabled = !sessionChecking, modifier = Modifier.fillMaxWidth()) {
                         Text(if (sessionChecking) "Проверка..." else "Проверить sessionid")
@@ -149,7 +158,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAuth: () -> Unit = {}, onOpenDetail
             },
             confirmButton = {
                 TextButton(onClick = {
-                    ModSettings.saveTikTokSession(context, sessionInput)
+                    ModSettings.saveTikTokSession(context, sessionInput, sessionUsernameInput.trim().removePrefix("@"), ModSettings.tiktokAvatarUrl)
                     msg = if (ModSettings.tiktokSessionId.isNotBlank()) "sessionid сохранён (неофициально)" else "sessionid очищен"
                     showSessionDialog = false
                 }) { Text("Сохранить") }
