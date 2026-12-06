@@ -60,27 +60,57 @@ object InboxRepository {
     private fun fetchTikTokInbox(): List<MessagePreview> {
         val sid = ModSettings.tiktokSessionId.trim()
         if (sid.isBlank()) return emptyList()
-        // Best-effort: TikTok web notification list (not full DM API, but real session-based inbox data)
+        val headers = mapOf(
+            "Cookie" to "sessionid=$sid; sessionid_ss=$sid",
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            "Referer" to "https://www.tiktok.com/messages?lang=en",
+            "Accept" to "application/json, text/plain, */*"
+        )
         val urls = listOf(
+            "https://www.tiktok.com/api/im/conversation/list/?aid=1988&count=20&cursor=0",
             "https://www.tiktok.com/api/notice/list/?aid=1988&count=20&cursor=0&notice_group=36",
             "https://www.tiktok.com/api/notice/list/?aid=1988&count=20&cursor=0"
         )
         for (url in urls) {
             val items = runCatching {
-                val req = Request.Builder().url(url).get()
-                    .header("Cookie", "sessionid=$sid; sessionid_ss=$sid")
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
-                    .header("Referer", "https://www.tiktok.com/")
-                    .build()
-                client.newCall(req).execute().use { resp ->
+                val b = Request.Builder().url(url).get()
+                headers.forEach { (k,v) -> b.header(k,v) }
+                client.newCall(b.build()).execute().use { resp ->
                     val raw = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful || raw.isBlank()) return@runCatching emptyList<MessagePreview>()
-                    parseNoticeList(raw)
+                    val parsed = parseConversationList(raw)
+                    if (parsed.isNotEmpty()) parsed else parseNoticeList(raw)
                 }
             }.getOrDefault(emptyList())
             if (items.isNotEmpty()) return items
         }
         return emptyList()
+    }
+
+    private fun parseConversationList(raw: String): List<MessagePreview> {
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val arr = json.optJSONArray("conversations")
+            ?: json.optJSONObject("data")?.optJSONArray("conversations")
+            ?: json.optJSONObject("body")?.optJSONArray("conversations")
+            ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val user = o.optJSONObject("user") ?: o.optJSONObject("other_user") ?: JSONObject()
+                val nick = user.optString("nickname").ifBlank { user.optString("unique_id").ifBlank { "Чат" } }
+                val avatar = user.optString("avatar_url").ifBlank { user.optJSONObject("avatar_thumb")?.optJSONArray("url_list")?.optString(0).orEmpty() }
+                val last = o.optJSONObject("last_message")?.optString("content").orEmpty()
+                    .ifBlank { o.optString("last_message_content").ifBlank { "Сообщение" } }
+                val id = o.optString("conversation_id").ifBlank { o.optString("id").ifBlank { "c_$i" } }
+                add(MessagePreview(
+                    id = id,
+                    user = User(user.optString("uid", id), "@${user.optString("unique_id", "user")}", nick, avatar),
+                    lastMessage = last,
+                    time = "",
+                    unread = (o.optInt("unread_count", 0) > 0)
+                ))
+            }
+        }
     }
 
     private fun parseNoticeList(raw: String): List<MessagePreview> {
