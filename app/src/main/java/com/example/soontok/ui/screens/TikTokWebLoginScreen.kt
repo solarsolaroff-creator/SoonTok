@@ -92,9 +92,13 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
                     cm.setAcceptThirdPartyCookies(this, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                    settings.databaseEnabled = true
                     settings.loadsImagesAutomatically = true
                     settings.mediaPlaybackRequiresUserGesture = false
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(false)
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    settings.userAgentString = settings.userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress }
                     }
@@ -105,7 +109,7 @@ fun TikTokWebLoginScreen(onDone: () -> Unit) {
                             tryCaptureSession()
                         }
                     }
-                    loadUrl("https://www.tiktok.com/login/phone-or-email/email")
+                    loadUrl("https://www.tiktok.com/login")
                 }
             })
         }
