@@ -120,23 +120,26 @@ fun InboxScreen(modifier: Modifier = Modifier) {
     if (showCompose) {
         AlertDialog(
             onDismissRequest = { showCompose = false },
-            title = { Text("Написать") },
+            title = { Text("Написать в TikTok") },
             text = {
                 Column {
-                    OutlinedTextField(toName, { toName = it }, label = { Text("Кому (имя/ник)") }, singleLine = true)
+                    OutlinedTextField(toName, { toName = it }, label = { Text("Кому (@username)") }, singleLine = true)
                     Spacer(Modifier.size(8.dp))
                     OutlinedTextField(text, { text = it }, label = { Text("Сообщение") }, minLines = 3)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (text.isNotBlank()) {
-                        InboxRepository.addLocalMessage(context, toName, text.trim())
+                    val msg = text.trim()
+                    if (msg.isNotBlank()) {
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("message", msg))
+                        val nick = toName.trim().removePrefix("@")
+                        val url = if (nick.isNotBlank()) "https://www.tiktok.com/@${nick}" else "https://www.tiktok.com/messages?lang=en"
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                         text = ""; toName = ""; showCompose = false
-                        // reload
-                        messages = InboxRepository.localMessages(context) + messages.filter { !it.id.startsWith("local_") }
                     }
-                }) { Text("Сохранить") }
+                }) { Text("Скопировать и открыть TikTok") }
             },
             dismissButton = { TextButton(onClick = { showCompose = false }) { Text("Отмена") } }
         )
