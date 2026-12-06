@@ -35,6 +35,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +75,12 @@ fun ProfileScreen(modifier: Modifier = Modifier, onOpenSettings: () -> Unit = {}
     var videos by remember { mutableStateOf<List<com.example.soontok.model.Video>>(emptyList()) }
     var videosLoading by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) refreshTick++ }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
     LaunchedEffect(ModSettings.tiktokUsername, tiktokLoggedIn, refreshTick) {
         val local = runCatching { LocalVideosRepository.myVideos(context) }.getOrDefault(emptyList())
         var u = ModSettings.tiktokUsername.trim()
